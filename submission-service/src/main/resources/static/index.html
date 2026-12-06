@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CodeEval</title></head>
+<body>
+<h1>CodeEval</h1>
+<form id="f"><input id="url" size="60" placeholder="https://github.com/owner/repo"> <button>Evaluate</button></form>
+<table border="1" id="t"><tr><th>Repository</th><th>Status</th><th>Score</th><th>Grade</th></tr></table>
+<script>
+document.getElementById('f').onsubmit = async ev => {
+  ev.preventDefault();
+  await fetch('/api/evaluations', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({repositoryUrl: document.getElementById('url').value})});
+  load();
+};
+async function load() {
+  const rows = await (await fetch('/api/evaluations')).json();
+  document.getElementById('t').innerHTML = '<tr><th>Repository</th><th>Status</th><th>Score</th><th>Grade</th></tr>' +
+    rows.map(r => `<tr><td>${r.owner}/${r.repo}</td><td>${r.status}</td><td>${r.score ?? ''}</td><td>${r.grade ?? ''}</td></tr>`).join('');
+}
+load(); setInterval(load, 2000);
+</script>
+</body>
+</html>

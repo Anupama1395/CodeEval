@@ -1,0 +1,3 @@
+rootProject.name = 'codeeval'
+
+include 'submission-service', 'repo-fetcher-service', 'analyzer-service'

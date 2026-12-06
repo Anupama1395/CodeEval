@@ -1,0 +1,13 @@
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+data/
+*.mv.db
+*.trace.db
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+.claude/
+logs/
