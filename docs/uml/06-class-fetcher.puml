@@ -1,0 +1,59 @@
+@startuml
+title repo-fetcher-service - Adapter, Proxy, Command
+skinparam classAttributeIconSize 0
+interface RepositorySource <<Target>> {
+  +fetch(RepositoryCoordinates) : RepositorySnapshot
+  +isCached(RepositoryCoordinates) : boolean
+}
+class GitHubRepositoryAdapter <<Adapter>> {
+  +fetch(coords) : RepositorySnapshot
+  -paths(tree) / commits(json) / languages(json)
+}
+class GitHubClient <<Adaptee wrapper>> {
+  +repository(o, r) : JsonNode
+  +tree(o, r, branch) : JsonNode
+  +readme(o, r) : Optional<String>
+  +languages(o, r) : JsonNode
+  +commits(o, r, n) : JsonNode
+  +rateLimit() : JsonNode
+}
+class CachingRepositorySource <<Proxy>> {
+  -target : RepositorySource
+  -ttl : Duration
+  -cache : Map<String, Entry>
+  +fetch(coords) : RepositorySnapshot
+  +stats() : Stats
+}
+interface "Command<T>" as Command {
+  +execute() : T
+  +description() : String
+}
+class FetchRepositoryCommand <<ConcreteCommand>>
+class RetryingCommandExecutor <<Invoker>> {
+  -maxAttempts : int
+  -backoff : Duration
+  +execute(Command<T>) : T
+}
+class EvaluationRequestedConsumer {
+  +onMessage(payload) @KafkaListener
+  #handle(EvaluationRequested)
+}
+abstract class "AbstractEventConsumer<E>" as AEC
+class RepositoryNotFoundException
+class GitHubUnavailableException {
+  +isRateLimited() : boolean
+}
+
+RepositorySource <|.. GitHubRepositoryAdapter
+RepositorySource <|.. CachingRepositorySource
+CachingRepositorySource o--> RepositorySource : target (the adapter)
+GitHubRepositoryAdapter --> GitHubClient
+Command <|.. FetchRepositoryCommand
+FetchRepositoryCommand --> RepositorySource : receiver
+RetryingCommandExecutor ..> Command
+AEC <|-- EvaluationRequestedConsumer
+EvaluationRequestedConsumer --> RetryingCommandExecutor
+EvaluationRequestedConsumer --> RepositorySource
+GitHubClient ..> RepositoryNotFoundException : 404
+GitHubClient ..> GitHubUnavailableException : 403/429/5xx
+@enduml

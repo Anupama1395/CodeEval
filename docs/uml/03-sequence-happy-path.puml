@@ -1,0 +1,43 @@
+@startuml
+title CodeEval - Message flow for one evaluation (happy path)
+autonumber
+actor User
+participant "submission-service" as S
+database "submission DB" as SDB
+queue "evaluation.requested" as T1
+participant "repo-fetcher-service" as F
+participant "GitHub API" as GH
+queue "repository.fetched" as T2
+participant "analyzer-service" as A
+database "analyzer DB" as ADB
+queue "evaluation.completed" as T3
+
+User -> S : POST /api/evaluations {repositoryUrl}
+S -> S : URL validation chain
+S -> SDB : save PENDING (commit)
+S -> T1 : EvaluationRequested (key = evaluationId)
+S -> SDB : status QUEUED
+S --> User : 202 Accepted + Location
+loop UI polls every 2 s
+  User -> S : GET /api/evaluations/{id}
+end
+T1 -> F : EvaluationRequested
+F -> F : already processed? (idempotency)
+F -> GH : repo, tree, readme, languages, commits
+GH --> F : JSON
+F -> F : Adapter maps to RepositorySnapshot,\nProxy caches it for 10 min
+F -> T2 : RepositoryFetched
+par two subscribers (Observer)
+  T2 -> S : RepositoryFetched
+  S -> SDB : status ANALYZING + repo details
+else
+  T2 -> A : RepositoryFetched
+  A -> A : choose suite by language,\nrun 6 analyzers, build report
+  A -> ADB : save analysis record
+  A -> T3 : EvaluationCompleted
+end
+T3 -> S : EvaluationCompleted
+S -> SDB : status COMPLETED + score, grade, report
+User -> S : GET /api/evaluations/{id}
+S --> User : COMPLETED, grade A, 6 categories
+@enduml

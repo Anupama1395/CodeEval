@@ -1,0 +1,79 @@
+@startuml
+title analyzer-service - Strategy, Factory Method, Template Method, Builder
+skinparam classAttributeIconSize 0
+abstract class AnalyzerSuite {
+  +name() : String {abstract}
+  #createAnalyzers() : List<RepositoryAnalyzer> {abstract}
+  #suiteNotes(repo, files) : List<String>
+  +analyze(id, repo) : EvaluationReport {final}
+  #standardAnalyzers(TestConvention, BuildConvention)
+}
+class JvmSuite
+class PythonSuite
+class JavaScriptSuite
+class GenericSuite
+AnalyzerSuite <|-- JvmSuite
+AnalyzerSuite <|-- PythonSuite
+AnalyzerSuite <|-- JavaScriptSuite
+AnalyzerSuite <|-- GenericSuite
+class AnalyzerSuites {
+  +forLanguage(language) : AnalyzerSuite
+}
+AnalyzerSuites --> AnalyzerSuite
+
+interface RepositoryAnalyzer <<Strategy>> {
+  +analyze(RepositorySnapshot, FileIndex) : CategoryResult
+}
+class DocumentationAnalyzer
+class TestingAnalyzer
+class StructureAnalyzer
+class CiAnalyzer
+class ActivityAnalyzer
+class CommunityAnalyzer
+RepositoryAnalyzer <|.. DocumentationAnalyzer
+RepositoryAnalyzer <|.. TestingAnalyzer
+RepositoryAnalyzer <|.. StructureAnalyzer
+RepositoryAnalyzer <|.. CiAnalyzer
+RepositoryAnalyzer <|.. ActivityAnalyzer
+RepositoryAnalyzer <|.. CommunityAnalyzer
+TestingAnalyzer --> TestConvention
+StructureAnalyzer --> BuildConvention
+class TestConvention <<record>> {
+  JVM, PYTHON, JAVASCRIPT, GENERIC
+}
+class BuildConvention <<record>> {
+  JVM, PYTHON, JAVASCRIPT, GENERIC
+}
+AnalyzerSuite ..> RepositoryAnalyzer : creates (factory method)
+
+class EvaluationReport {
+  +overallScore() : double
+  +grade() : Grade
+  +toEvent(now) : EvaluationCompleted
+}
+class "EvaluationReport.Builder" as B <<Builder>> {
+  +evaluationId(..) / repository(..) / suite(..)
+  +category(CategoryResult) / note(String)
+  +build() : EvaluationReport
+}
+EvaluationReport +-- B
+AnalyzerSuite ..> B : uses
+enum Category {
+  DOCUMENTATION 0.20
+  TESTING 0.25
+  STRUCTURE 0.15
+  CI 0.15
+  ACTIVITY 0.15
+  COMMUNITY 0.10
+}
+enum Grade {
+  A
+  B
+  C
+  D
+  F
+}
+EvaluationReport --> Grade
+class RepositoryFetchedConsumer
+RepositoryFetchedConsumer --> AnalyzerSuites
+@enduml

@@ -1,0 +1,36 @@
+@startuml
+title CodeEval - Failures, retries, duplicates and dead letters
+participant "repo-fetcher-service" as F
+participant "RetryingCommandExecutor" as X
+participant "GitHub API" as GH
+queue "evaluation.failed" as TF
+participant "submission-service" as S
+participant "Kafka error handler" as EH
+queue "*.DLT" as DLT
+
+== Temporary GitHub problem (5xx / network) ==
+F -> X : execute(FetchRepositoryCommand)
+X -> GH : request
+GH --> X : 503
+X -> X : wait 1 s, then 2 s
+X -> GH : request (attempt 3)
+GH --> X : 200
+X --> F : RepositorySnapshot
+
+== Permanent problem (404) or rate limit ==
+F -> X : execute(FetchRepositoryCommand)
+X -> GH : request
+GH --> X : 404 Not Found
+X --> F : RepositoryNotFoundException (no retry)
+F -> TF : EvaluationFailed(stage=FETCH, reason)
+TF -> S : status FAILED + reason
+
+== Duplicate delivery (at-least-once) ==
+S -> S : processed_events has (consumer, eventId)?\nyes -> skip
+note right of S : event ids are deterministic\n(evaluationId:completed), so a\nredelivered message is recognized
+
+== Poison message (not valid JSON) ==
+S -> EH : EventSerializationException
+EH -> DLT : publish to <topic>.DLT immediately
+note right of EH : other exceptions: retry 2x (1 s apart),\nthen send to the DLT, so one bad\nmessage never blocks a partition
+@enduml

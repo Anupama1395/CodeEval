@@ -1,0 +1,28 @@
+@startuml
+title CodeEval - Use cases
+left to right direction
+skinparam packageStyle rectangle
+actor "Developer / Reviewer" as User
+actor "GitHub REST API" as GitHub <<external system>>
+actor "Operator" as Ops
+rectangle CodeEval {
+  usecase "UC1 Submit a repository\nfor evaluation" as UC1
+  usecase "UC2 Track evaluation status" as UC2
+  usecase "UC3 View the quality report" as UC3
+  usecase "UC4 Compare repositories\n(leaderboard, stats)" as UC4
+  usecase "UC5 Re-evaluate a repository" as UC5
+  usecase "UC6 Inspect service health,\ncache and API quota" as UC6
+  usecase "Fetch repository data" as F
+  usecase "Validate URL" as V
+}
+User --> UC1
+User --> UC2
+User --> UC3
+User --> UC4
+User --> UC5
+Ops --> UC6
+UC1 ..> V : <<include>>
+UC1 ..> F : <<include>>
+UC5 ..> UC1 : <<extend>>
+F --> GitHub
+@enduml

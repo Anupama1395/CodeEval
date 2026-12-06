@@ -1,0 +1,19 @@
+@startuml
+title Evaluation status (submission-service)
+[*] --> PENDING : POST accepted,\nrow saved
+PENDING --> QUEUED : EvaluationRequested\npublished
+PENDING --> FAILED : Kafka unavailable\n(stage SUBMISSION)
+QUEUED --> ANALYZING : RepositoryFetched
+QUEUED --> FAILED : EvaluationFailed\n(stage FETCH)
+ANALYZING --> COMPLETED : EvaluationCompleted
+ANALYZING --> FAILED : EvaluationFailed\n(stage ANALYSIS)
+QUEUED --> COMPLETED : completed arrives\nbefore fetched (out of order)
+COMPLETED --> [*]
+FAILED --> [*]
+note right of ANALYZING
+Only forward moves are allowed;
+late or duplicate events are ignored.
+@Version optimistic locking guards
+concurrent updates from 3 listeners.
+end note
+@enduml

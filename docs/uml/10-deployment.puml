@@ -1,0 +1,27 @@
+@startuml
+title CodeEval - Deployment (local demo / docker compose)
+node "Developer laptop or Docker host" {
+  node "JVM: submission-service.jar" as S {
+    artifact "port 8090" as p1
+    database "data/submission.mv.db" as d1
+  }
+  node "JVM: repo-fetcher-service.jar" as F {
+    artifact "port 8091" as p2
+    database "data/fetcher.mv.db" as d2
+  }
+  node "JVM: analyzer-service.jar" as A {
+    artifact "port 8092" as p3
+    database "data/analyzer.mv.db" as d3
+  }
+  node "Kafka 4.x broker (KRaft)" as K {
+    artifact "port 9092" as kp
+  }
+}
+node "Browser" as B
+cloud "api.github.com" as GH
+B --> S : HTTP 8090
+S --> K
+F --> K
+A --> K
+F --> GH : HTTPS\n(optional GITHUB_TOKEN)
+@enduml

@@ -1,0 +1,62 @@
+@startuml
+title common-events - Shared contracts (Singleton, Template Method)
+skinparam classAttributeIconSize 0
+interface IntegrationEvent {
+  +eventId() : String
+  +evaluationId() : String
+  +occurredAt() : Instant
+}
+class EvaluationRequested <<record>>
+class RepositoryFetched <<record>>
+class EvaluationCompleted <<record>>
+class EvaluationFailed <<record>>
+class RepositorySnapshot <<record>>
+class CategoryResult <<record>>
+IntegrationEvent <|.. EvaluationRequested
+IntegrationEvent <|.. RepositoryFetched
+IntegrationEvent <|.. EvaluationCompleted
+IntegrationEvent <|.. EvaluationFailed
+RepositoryFetched *-- RepositorySnapshot
+EvaluationCompleted *-- "6" CategoryResult
+
+enum EventMapper <<Singleton>> {
+  INSTANCE
+  -mapper : JsonMapper
+  +write(Object) : String
+  +read(String, Class<T>) : T
+}
+class Topics {
+  +EVALUATION_REQUESTED
+  +REPOSITORY_FETCHED
+  +EVALUATION_COMPLETED
+  +EVALUATION_FAILED
+  +deadLetter(topic) : String
+}
+abstract class "AbstractEventConsumer<E>" as AEC <<Template Method>> {
+  +consume(payload) {final}
+  #handle(E) {abstract}
+  #consumerName() : String
+}
+interface ProcessedEventStore {
+  +isProcessed(consumer, eventId) : boolean
+  +markProcessed(consumer, eventId)
+}
+class JdbcProcessedEventStore
+interface EventPublisher {
+  +publish(topic, IntegrationEvent)
+}
+class KafkaEventPublisher
+class CodeEvalMessagingConfiguration {
+  +codeEvalTopics()
+  +kafkaErrorHandler() : DefaultErrorHandler
+}
+ProcessedEventStore <|.. JdbcProcessedEventStore
+EventPublisher <|.. KafkaEventPublisher
+AEC --> ProcessedEventStore
+AEC ..> EventMapper
+KafkaEventPublisher ..> EventMapper
+note bottom of AEC
+consume(): read JSON -> skip if processed
+-> handle(event) -> mark processed
+end note
+@enduml

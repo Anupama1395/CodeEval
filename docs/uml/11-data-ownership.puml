@@ -1,0 +1,43 @@
+@startuml
+title Data ownership: database per service (no shared tables)
+package "submission-service DB" {
+  entity evaluations {
+    * id : varchar <<PK>>
+    --
+    owner, repository
+    status : PENDING..FAILED
+    description, primary_language, stars
+    suite, overall_score, grade
+    report_json : clob
+    failed_stage, failure_reason
+    fetch_millis, from_cache
+    created_at, updated_at, completed_at
+    version : bigint
+  }
+  entity "processed_events" as pe1 {
+    * consumer, event_id <<PK>>
+    processed_at
+  }
+}
+package "repo-fetcher-service DB" {
+  entity "processed_events" as pe2 {
+    * consumer, event_id <<PK>>
+    processed_at
+  }
+  note bottom of pe2 : repository snapshots are cached\nin memory only (10 min TTL)
+}
+package "analyzer-service DB" {
+  entity analysis_records {
+    * evaluation_id <<PK>>
+    --
+    repository, suite, language
+    overall_score, grade
+    report_json : clob
+    analyzed_at
+  }
+  entity "processed_events" as pe3 {
+    * consumer, event_id <<PK>>
+    processed_at
+  }
+}
+@enduml

@@ -1,0 +1,62 @@
+@startuml
+title submission-service - Chain of Responsibility, Facade, state machine
+skinparam classAttributeIconSize 0
+class EvaluationController <<REST>> {
+  +submit(SubmitRequest) : ResponseEntity
+  +recent(status) / get(id)
+  +leaderboard(size) / stats()
+}
+class EvaluationFacade <<Facade>> {
+  +submit(url) : SubmitResult
+  +get(id) : EvaluationView
+  +recent(status) / leaderboard(n) / stats()
+}
+class RepositoryUrlValidator {
+  -chain : UrlRule
+  +validate(input) : ValidationContext
+}
+abstract class UrlRule <<Handler>> {
+  -next : UrlRule
+  +then(UrlRule) : UrlRule
+  +validate(ctx) {final}
+  #check(ctx) : boolean {abstract}
+}
+class NotBlankRule
+class LengthRule
+class GitHubUrlRule
+class NameFormatRule
+class ReservedPathRule
+UrlRule <|-- NotBlankRule
+UrlRule <|-- LengthRule
+UrlRule <|-- GitHubUrlRule
+UrlRule <|-- NameFormatRule
+UrlRule <|-- ReservedPathRule
+UrlRule --> UrlRule : next
+class EvaluationService {
+  +create(owner, repo)
+  +markQueued(id)
+  +markAnalyzing(RepositoryFetched)
+  +complete(EvaluationCompleted)
+  +fail(id, stage, reason)
+}
+class Evaluation <<Entity>> {
+  -id, owner, repository
+  -status : EvaluationStatus
+  -@Version version
+  +moveTo(next, now) : boolean
+}
+enum EvaluationStatus {
+  PENDING, QUEUED, ANALYZING, COMPLETED, FAILED
+  +canMoveTo(next) : boolean
+}
+interface EventPublisher
+class "RepositoryFetchedListener\nEvaluationCompletedListener\nEvaluationFailedListener" as L
+EvaluationController --> EvaluationFacade
+EvaluationFacade --> RepositoryUrlValidator
+EvaluationFacade --> EvaluationService
+EvaluationFacade --> EventPublisher
+RepositoryUrlValidator --> UrlRule
+L --> EvaluationService
+EvaluationService --> Evaluation
+Evaluation --> EvaluationStatus
+@enduml

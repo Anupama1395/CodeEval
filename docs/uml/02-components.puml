@@ -1,0 +1,57 @@
+@startuml
+title CodeEval - Service boundaries and communication
+skinparam componentStyle rectangle
+actor User
+cloud "GitHub REST API\napi.github.com" as GH
+
+node "submission-service :8090" as S {
+  [Web UI (static)] as UI
+  [EvaluationController\n(custom REST API)] as SC
+  [EvaluationFacade] as SF
+  [Kafka listeners x3] as SL
+  database "H2 submission\nevaluations\nprocessed_events" as SDB
+}
+node "repo-fetcher-service :8091" as F {
+  [EvaluationRequestedConsumer] as FC
+  [CachingRepositorySource\n(Proxy)] as FP
+  [GitHubRepositoryAdapter] as FA
+  [GitHubStatusController] as FR
+  database "H2 fetcher\nprocessed_events" as FDB
+}
+node "analyzer-service :8092" as A {
+  [RepositoryFetchedConsumer] as AC
+  [AnalyzerSuites\n(JVM, Python, JS, Generic)] as AS
+  [AnalysisController] as AR
+  database "H2 analyzer\nanalysis_records\nprocessed_events" as ADB
+}
+queue "Apache Kafka (KRaft)" as K {
+  collections "codeeval.evaluation.requested" as T1
+  collections "codeeval.repository.fetched" as T2
+  collections "codeeval.evaluation.completed" as T3
+  collections "codeeval.evaluation.failed" as T4
+  collections "*.DLT" as DLT
+}
+
+User --> UI : HTTP
+UI --> SC : JSON / REST
+SC --> SF
+SF --> SDB
+SF --> T1 : publish
+SL --> SDB
+T2 --> SL
+T3 --> SL
+T4 --> SL
+T1 --> FC : subscribe
+FC --> FP
+FP --> FA
+FA --> GH : HTTPS (5 calls)
+FC --> T2 : publish
+FC --> T4 : publish on error
+FC --> FDB
+T2 --> AC : subscribe
+AC --> AS
+AC --> ADB
+AC --> T3 : publish
+AC --> T4 : publish on error
+FR ..> GH : rate_limit
+@enduml
