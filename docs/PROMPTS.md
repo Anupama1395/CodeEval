@@ -39,7 +39,7 @@ go QUEUED → COMPLETED with grade A.
 6. "Write unit tests for each part and acceptance tests that start all three services with embedded Kafka and a stub GitHub."
 
 **My checks:**
-- `./gradlew test`: 82/82 pass.
+- `./gradlew test`: 83/83 pass.
 - A real run against GitHub with 4 repositories, a missing repository and an invalid URL (results in REFACTORING.md).
 - Read the logs to confirm the duplicate, cache and dead-letter paths ran in the acceptance tests.
 
@@ -49,6 +49,7 @@ go QUEUED → COMPLETED with grade A.
   own config name (`submission`, `fetcher`, `analyzer`).
 - GitHub returns 409 for empty repositories; the client treats this as "no files".
 - The test-to-source ratio double-counted test files (found by reading a real report); fixed with a regression test.
+- Large trees were cut alphabetically, which dropped root files such as `gradlew` (found on spring-boot); the adapter now always keeps root, first-level and `.github/` entries. (A first attempt that sorted all paths by depth dropped deep test folders and lowered spring-boot from B to C, so it was replaced.)
 - The first version of the run script wrote PID files to the wrong folder; fixed and re-run.
 
 ## Phase 4: Documentation

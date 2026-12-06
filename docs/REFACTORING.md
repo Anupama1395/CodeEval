@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Before | tag `v1-generated`: the first working version. Three services, Kafka and GitHub, about 350 lines, no tests. |
-| After | tag `v2-refactored`: same features and topics' purpose, plus reliability. 11 patterns, 82 tests. |
+| After | tag `v2-refactored`: same features and topics' purpose, plus reliability. 11 patterns, 83 tests. |
 | See the diff | `git diff v1-generated v2-refactored` |
 
 v1 worked end to end: spring-petclinic was graded A through all three services. It was kept
@@ -24,7 +24,7 @@ verify the result with tests and a real run.
 | R7 | No idempotency; any event overwrites the status; messages without key | Idempotent consumer + forward-only state machine + optimistic lock + key | Correct under duplicates and out-of-order delivery |
 | R8 | Fire-and-forget `send`; broker failure invisible | Publisher that waits for the acknowledgement | 503 + FAILED instead of a request stuck in QUEUED |
 | R9 | Hardcoded URL, no timeouts, new HTTP client for each message | Externalize configuration; one configured client bean | `codeeval.github.*`, environment variables, 10 s timeouts |
-| R10 | No automated tests | Add unit, slice and acceptance tests | 82 tests; end-to-end without network |
+| R10 | No automated tests | Add unit, slice and acceptance tests | 83 tests; end-to-end without network |
 
 ---
 
@@ -186,14 +186,14 @@ the fetcher at a stub GitHub just by setting `codeeval.github.base-url`.
 ## R10. Tests
 **Before:** none.
 
-**After:** 82 tests: 8 common, 13 fetcher, 26 analyzer, 28 submission, 7 acceptance. The acceptance
+**After:** 83 tests: 8 common, 14 fetcher, 26 analyzer, 28 submission, 7 acceptance. The acceptance
 tests start the three real services with an embedded Kafka broker and a stub GitHub server and
 check 7 scenarios (A grade, low grade, not found, invalid URL, cache, duplicate + DLT, leaderboard).
 
 ---
 
 ## Verification
-- `./gradlew test`: 82/82 pass.
+- `./gradlew test`: 83/83 pass.
 - Real run against GitHub on the refactored version:
 
 | Repository | Result | Total time |
@@ -208,3 +208,7 @@ check 7 scenarios (A grade, low grade, not found, invalid URL, cache, duplicate 
 - While checking a real report, the test-to-source ratio for psf/requests looked too high (2.14).
   The cause was that test files were subtracted from the source count twice. This was fixed before
   tagging, with a regression test (`testFilesAreNotCountedAsSourceFiles`); the correct ratio is 0.68.
+- A real run on spring-projects/spring-boot (more than 3,000 files) reported "No Gradle wrapper",
+  which was wrong. GitHub lists paths alphabetically, so cutting the list at 3,000 dropped root
+  files such as `gradlew`. The adapter now always keeps root and first-level entries and `.github/`, then fills the
+  remaining space in GitHub's order (`largeTreesKeepRootFilesWhenTruncated`).

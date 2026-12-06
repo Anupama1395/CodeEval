@@ -26,7 +26,7 @@ recommendations:
 | Message broker | Apache Kafka 4 (KRaft), 4 topics + 4 dead-letter topics |
 | Stack | Java 26, Spring Boot 4.2, Spring for Apache Kafka 4.2, Spring Data JPA, H2, Gradle multi-module |
 | Design patterns | 11 GoF patterns (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
-| Tests | 82 automated tests, including 7 end-to-end acceptance tests with embedded Kafka |
+| Tests | 83 automated tests, including 7 end-to-end acceptance tests with embedded Kafka |
 | Refactoring | `git diff v1-generated v2-refactored` (see [docs/REFACTORING.md](docs/REFACTORING.md)) |
 
 ## Services
@@ -92,13 +92,13 @@ Everything in Docker (Kafka plus the three services): `docker compose --profile 
 
 ### Test
 ```bash
-./gradlew test       # all 82 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
+./gradlew test       # all 83 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
 ```
 
 | Module | Tests | What they cover |
 |---|---|---|
 | common-events | 8 | JSON round trip, unknown fields, deterministic ids, idempotent consumer |
-| repo-fetcher-service | 13 | GitHub adapter against a mock server (200/404/403/409), cache proxy, retry command, consumer |
+| repo-fetcher-service | 14 | GitHub adapter against a mock server (200/404/403/409, truncation), cache proxy, retry command, consumer |
 | analyzer-service | 26 | Each of the six analyzers, suite selection, weighted score and grades, consumer |
 | submission-service | 28 | URL validation chain, status machine, facade with a real database, REST contract |
 | acceptance-tests | 7 | All three services + embedded Kafka + stub GitHub, driven through the REST API |

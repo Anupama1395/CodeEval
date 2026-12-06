@@ -62,7 +62,7 @@ class GitHubRepositoryAdapterTest {
         assertThat(s.stars()).isEqualTo(42);
         assertThat(s.license()).isEqualTo("MIT");
         assertThat(s.languages()).containsEntry("Java", 9000L);
-        assertThat(s.paths()).containsExactly("README.md", "src/", "src/test/java/ShopTest.java");
+        assertThat(s.paths()).containsExactlyInAnyOrder("README.md", "src/", "src/test/java/ShopTest.java");
         assertThat(s.readme()).contains("Installation");
         assertThat(s.pushedAt()).isEqualTo(Instant.parse("2026-11-30T12:00:00Z"));
         assertThat(s.recentCommits()).singleElement().satisfies(c -> {
@@ -70,6 +70,27 @@ class GitHubRepositoryAdapterTest {
             assertThat(c.author()).isEqualTo("ann");
             assertThat(c.message()).isEqualTo("Add cart");
         });
+    }
+
+    @Test
+    void largeTreesKeepRootFilesWhenTruncated() {
+        RestClient.Builder builder = RestClient.builder().baseUrl(API);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        GitHubProperties twoPaths = new GitHubProperties(API, null, null, 2, 0, 0, null, 0, 0, null);
+        GitHubRepositoryAdapter small = new GitHubRepositoryAdapter(new GitHubClient(builder.build()), twoPaths);
+        server.expect(requestTo(API + "/repos/acme/big")).andRespond(withSuccess(
+                "{\"name\":\"big\",\"full_name\":\"acme/big\",\"default_branch\":\"main\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(API + "/repos/acme/big/git/trees/main?recursive=1")).andRespond(withSuccess("""
+                {"truncated":false,"tree":[{"path":"a/deep/File.java","type":"blob"},{"path":"b/x.txt","type":"blob"},
+                 {"path":"gradlew","type":"blob"},{"path":"LICENSE","type":"blob"}]}""", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(API + "/repos/acme/big/readme")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo(API + "/repos/acme/big/languages")).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(API + "/repos/acme/big/commits?per_page=30")).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        RepositorySnapshot s = small.fetch(new RepositoryCoordinates("acme", "big"));
+
+        assertThat(s.paths()).containsExactly("gradlew", "LICENSE");
+        assertThat(s.treeTruncated()).isTrue();
     }
 
     @Test

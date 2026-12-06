@@ -60,15 +60,32 @@ public class GitHubRepositoryAdapter implements RepositorySource {
                 commits(github.commits(owner, name, props.commitSample())));
     }
 
+    /**
+     * All paths, limited to maxPaths. GitHub sorts the tree alphabetically, so a plain cut-off
+     * could drop root files such as LICENSE or gradlew in a large repository. Root entries come
+     * first, then first-level entries and .github/, then the rest in GitHub's order.
+     */
     private List<String> paths(JsonNode tree) {
-        List<String> paths = new ArrayList<>();
+        List<String> root = new ArrayList<>();
+        List<String> near = new ArrayList<>();
+        List<String> rest = new ArrayList<>();
         for (JsonNode entry : tree.path("tree")) {
-            if (paths.size() >= props.maxPaths()) break;
             String path = entry.path("path").asString("");
             // Directories get a trailing slash so analyzers can tell "docs/" from a file called "docs".
-            paths.add("tree".equals(entry.path("type").asString("")) ? path + "/" : path);
+            String p = "tree".equals(entry.path("type").asString("")) ? path + "/" : path;
+            long depth = depth(p);
+            (depth == 0 ? root : depth == 1 || p.startsWith(".github/") ? near : rest).add(p);
+        }
+        List<String> paths = new ArrayList<>(props.maxPaths());
+        for (List<String> group : List.of(root, near, rest)) {
+            group.stream().limit(Math.max(0, props.maxPaths() - paths.size())).forEach(paths::add);
         }
         return paths;
+    }
+
+    private static long depth(String path) {
+        String p = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return p.chars().filter(c -> c == '/').count();
     }
 
     private static Map<String, Long> languages(JsonNode node) {
