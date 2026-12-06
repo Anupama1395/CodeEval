@@ -1,0 +1,12 @@
+// End-to-end tests: start all three services in one JVM against an embedded Kafka broker
+// and a stub GitHub API, then drive them through the public REST API.
+dependencies {
+	testImplementation platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+	testImplementation project(':common-events')
+	testImplementation project(':submission-service')
+	testImplementation project(':repo-fetcher-service')
+	testImplementation project(':analyzer-service')
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-kafka-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

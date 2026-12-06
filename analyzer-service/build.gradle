@@ -1,1 +1,5 @@
-// Analysis is pure Java; results are published to Kafka
+dependencies {
+	implementation project(':common-events')
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	runtimeOnly 'com.h2database:h2'
+}

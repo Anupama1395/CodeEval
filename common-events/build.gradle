@@ -1,0 +1,15 @@
+// Shared message contracts and messaging infrastructure used by every service.
+// This module holds no business logic and no database tables of another service.
+apply plugin: 'java-library'
+
+dependencies {
+	api platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+	api 'org.springframework.kafka:spring-kafka'
+	api 'tools.jackson.core:jackson-databind'
+	implementation 'org.springframework:spring-jdbc'
+	implementation 'org.slf4j:slf4j-api'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'com.h2database:h2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

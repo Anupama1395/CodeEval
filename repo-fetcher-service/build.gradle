@@ -1,1 +1,6 @@
-// GitHub calls use RestClient from spring-web
+dependencies {
+	implementation project(':common-events')
+	implementation 'org.springframework.boot:spring-boot-starter-restclient'
+	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+	runtimeOnly 'com.h2database:h2'
+}

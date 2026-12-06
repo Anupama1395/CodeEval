@@ -1,23 +1,66 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>CodeEval</title></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeEval: GitHub Repository Evaluator</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
 <body>
-<h1>CodeEval</h1>
-<form id="f"><input id="url" size="60" placeholder="https://github.com/owner/repo"> <button>Evaluate</button></form>
-<table border="1" id="t"><tr><th>Repository</th><th>Status</th><th>Score</th><th>Grade</th></tr></table>
-<script>
-document.getElementById('f').onsubmit = async ev => {
-  ev.preventDefault();
-  await fetch('/api/evaluations', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({repositoryUrl: document.getElementById('url').value})});
-  load();
-};
-async function load() {
-  const rows = await (await fetch('/api/evaluations')).json();
-  document.getElementById('t').innerHTML = '<tr><th>Repository</th><th>Status</th><th>Score</th><th>Grade</th></tr>' +
-    rows.map(r => `<tr><td>${r.owner}/${r.repo}</td><td>${r.status}</td><td>${r.score ?? ''}</td><td>${r.grade ?? ''}</td></tr>`).join('');
-}
-load(); setInterval(load, 2000);
-</script>
+<header>
+  <div class="brand">
+    <h1>CodeEval</h1>
+    <p>Distributed GitHub repository quality evaluator</p>
+  </div>
+  <ol class="flow" aria-label="How a request flows through the services">
+    <li><b>submission-service</b><span>REST API · validates · stores status</span></li>
+    <li class="topic">evaluation.requested</li>
+    <li><b>repo-fetcher-service</b><span>GitHub REST API · cache · retry</span></li>
+    <li class="topic">repository.fetched</li>
+    <li><b>analyzer-service</b><span>6 categories · language suites</span></li>
+    <li class="topic">evaluation.completed</li>
+  </ol>
+</header>
+
+<main>
+  <section class="card submit">
+    <form id="submit-form">
+      <label for="repo-url">GitHub repository</label>
+      <div class="row">
+        <input id="repo-url" name="repositoryUrl" autocomplete="off"
+               placeholder="https://github.com/owner/repository  or  owner/repository">
+        <button type="submit">Evaluate</button>
+      </div>
+      <div class="examples">Try:
+        <button type="button" data-repo="spring-projects/spring-petclinic">spring-petclinic</button>
+        <button type="button" data-repo="psf/requests">psf/requests</button>
+        <button type="button" data-repo="expressjs/express">expressjs/express</button>
+        <button type="button" data-repo="golang/example">golang/example</button>
+      </div>
+      <div id="message" role="status"></div>
+    </form>
+  </section>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="columns">
+    <section class="card">
+      <h2>Recent evaluations</h2>
+      <table>
+        <thead><tr><th>Repository</th><th>Status</th><th>Score</th><th>Grade</th><th>Submitted</th></tr></thead>
+        <tbody id="evaluations"><tr><td colspan="5" class="muted">No evaluations yet.</td></tr></tbody>
+      </table>
+    </section>
+    <section class="card">
+      <h2>Leaderboard</h2>
+      <ol id="leaderboard" class="leaderboard"><li class="muted">Completed evaluations appear here.</li></ol>
+    </section>
+  </div>
+
+  <section class="card detail" id="detail" hidden></section>
+</main>
+
+<footer>CS5800 Final Project, Part 2 · Spring Boot 4 · Apache Kafka · GitHub REST API</footer>
+<script src="app.js"></script>
 </body>
 </html>
