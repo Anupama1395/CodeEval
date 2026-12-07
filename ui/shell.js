@@ -45,6 +45,7 @@
     { label: 'Evaluate', items: [
       { id: 'overview', app: 'evaluations', href: '#/', text: 'Overview', icon: 'grid' },
       { id: 'evaluations', app: 'evaluations', href: '#/evaluations', text: 'Evaluations', icon: 'list' },
+      { id: 'pipeline', app: 'evaluations', href: '#/pipeline', text: 'Live pipeline', icon: 'activity' },
       { id: 'leaderboard', app: 'evaluations', href: '#/leaderboard', text: 'Leaderboard', icon: 'trophy' },
       { id: 'insights', app: 'evaluations', href: '#/insights', text: 'Insights', icon: 'chart' },
       { id: 'compare', app: 'evaluations', href: '#/compare', text: 'Compare', icon: 'columns' },

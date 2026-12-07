@@ -251,12 +251,31 @@ query, `findTop500ByStatusOrderByCompletedAtDesc`) and the controller only expos
 that `/insights` is not taken for an evaluation id; `WebUiResourcesTest` checks the two routes and the
 sidebar links.
 
+## R14. A live view of the pipeline without a new consumer or a second source of truth (v6)
+**Smell to avoid.** The obvious way to show Kafka traffic is a new consumer group that reads every
+topic and stores what it sees. That would be a second copy of the pipeline's state: it could disagree
+with the evaluations table, show a redelivered message twice, and add another moving part to run.
+
+**After.** submission-service already consumes every topic except the one it publishes. Its three
+listeners (`RepositoryFetchedListener`, `EvaluationCompletedListener`, `EvaluationFailedListener`) now
+also call `PipelineActivity.received(event)`, **inside the same transaction** as the status change, so
+a feed row exists exactly when the status changed: a redelivery is skipped by the idempotent consumer
+(R7) and adds nothing; a rollback removes both. `EvaluationFacade.submit` records the
+`evaluation.requested` message it publishes. The rows live in one new table, `pipeline_events`; the
+Facade gains `activity(limit, afterId)` and `trace(id)`, and the controller only exposes them.
+No event contract, topic or other service changed.
+
+**Benefit.** The Live pipeline page and each report's message trace are fed by one query each.
+Every number shown is tested: `EvaluationFacadeTest` (feed order, counts, details, transit times,
+`afterId`, trace, failure entry), `EvaluationControllerTest` (the new routes are not taken for ids) and
+`WebUiResourcesTest` (route, sidebar link, endpoints used).
+
 ---
 
 ## Verification
 - `./gradlew test`: 83/83 pass on v2; 108/108 on v3 (with the notification service); **110/110** after the
   UI rebuild (two tests that check each service packages the shared UI); **116/116** with Insights and
-  Compare (R13).
+  Compare (R13); **120/120** with the Live pipeline (R14).
 - Real run against GitHub on the refactored version:
 
 | Repository | Result | Total time |

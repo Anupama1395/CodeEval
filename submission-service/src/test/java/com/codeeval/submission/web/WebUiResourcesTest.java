@@ -30,6 +30,15 @@ class WebUiResourcesTest {
         assertTrue(shell.contains("href: '#/insights'") && shell.contains("href: '#/compare'"), "sidebar links");
     }
 
+    @Test
+    void livePipelineIsRoutedAndReadsTheActivityFeed() throws IOException {
+        String app = read("/static/app.js");
+        assertTrue(app.contains("[/^\\/pipeline$/, pipelinePage]"), "#/pipeline route");
+        assertTrue(app.contains("`${API}/activity?limit="), "the feed reads the activity endpoint");
+        assertTrue(app.contains("/trace`"), "the report shows the message trace");
+        assertTrue(read("/static/ui/shell.js").contains("href: '#/pipeline'"), "sidebar link");
+    }
+
     private String read(String path) throws IOException {
         try (InputStream in = getClass().getResourceAsStream(path)) {
             assertNotNull(in, path);

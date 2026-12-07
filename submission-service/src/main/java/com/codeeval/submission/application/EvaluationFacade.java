@@ -10,6 +10,8 @@ import com.codeeval.submission.domain.EvaluationRepository;
 import com.codeeval.submission.domain.EvaluationStatus;
 import com.codeeval.submission.validation.RepositoryUrlValidator;
 import com.codeeval.submission.validation.ValidationContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -32,6 +34,7 @@ public class EvaluationFacade {
     public record Stats(Map<EvaluationStatus, Long> byStatus, Double averageScore) {
     }
 
+    private static final Logger log = LoggerFactory.getLogger(EvaluationFacade.class);
     private static final Set<EvaluationStatus> IN_FLIGHT = Set.of(EvaluationStatus.PENDING, EvaluationStatus.QUEUED,
             EvaluationStatus.ANALYZING);
 
@@ -40,14 +43,16 @@ public class EvaluationFacade {
     private final EvaluationService service;
     private final EventPublisher publisher;
     private final Clock clock;
+    private final PipelineActivity activity;
 
     public EvaluationFacade(RepositoryUrlValidator validator, EvaluationRepository evaluations, EvaluationService service,
-                            EventPublisher publisher, Clock clock) {
+                            EventPublisher publisher, Clock clock, PipelineActivity activity) {
         this.validator = validator;
         this.evaluations = evaluations;
         this.service = service;
         this.publisher = publisher;
         this.clock = clock;
+        this.activity = activity;
     }
 
     /**
@@ -63,14 +68,19 @@ public class EvaluationFacade {
         }
 
         Evaluation evaluation = service.create(url.owner(), url.repository());   // committed before publishing
+        EvaluationRequested requested = EvaluationRequested.of(evaluation.getId(), url.owner(), url.repository(), clock.instant());
         try {
-            publisher.publish(Topics.EVALUATION_REQUESTED,
-                    EvaluationRequested.of(evaluation.getId(), url.owner(), url.repository(), clock.instant()));
+            publisher.publish(Topics.EVALUATION_REQUESTED, requested);
         } catch (EventPublishException e) {
             service.fail(evaluation.getId(), EvaluationFailed.Stage.SUBMISSION, "Message broker unavailable");
             throw new BrokerUnavailableException("The evaluation could not be queued; please try again", e);
         }
         service.markQueued(evaluation.getId());
+        try {
+            activity.published(requested);
+        } catch (RuntimeException e) {          // the feed is a view: never fail a submission because of it
+            log.warn("Could not record EvaluationRequested for {} in the pipeline feed", evaluation.getId(), e);
+        }
         return new SubmitResult(get(evaluation.getId()), true);
     }
 
@@ -103,6 +113,16 @@ public class EvaluationFacade {
                         e.getOverallScore(), e.getGrade(), e.getCompletedAt(), EvaluationView.detail(e).categories()))
                 .toList();
         return InsightsCalculator.calculate(samples);
+    }
+
+    public PipelineActivity.Summary activity(int limit, Long afterId) {
+        return activity.recent(limit, afterId);
+    }
+
+    /** One evaluation's Kafka messages, oldest first. Unknown ids give 404 like {@link #get}. */
+    public List<PipelineActivity.Entry> trace(String id) {
+        if (!evaluations.existsById(id)) throw new EvaluationNotFoundException(id);
+        return activity.trace(id);
     }
 
     public Stats stats() {

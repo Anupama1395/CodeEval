@@ -54,6 +54,21 @@ trend lists the last 60 completed evaluations, oldest first.
  "recommendations":[{"text":"Add CODE_OF_CONDUCT.md","repositories":6,"category":"Community"}, "…"]}
 ```
 
+### GET /api/evaluations/activity[?limit=50&afterId=…]
+The Kafka messages that went through the pipeline, newest first (`limit` 1–200). With `afterId`, only
+newer messages, which is how the Live pipeline page polls. `counts` is the number of messages per topic.
+`transitMillis` is the time between the event being created and the submission-service consuming it.
+```json
+{"counts":{"REQUESTED":2,"FETCHED":1,"COMPLETED":1,"FAILED":1},
+ "events":[{"id":5,"type":"FAILED","topic":"codeeval.evaluation.failed","from":"repo-fetcher-service",
+            "to":["submission-service","notification-service"],"evaluationId":"38f1…","repository":"acme-nobody-xyz/missing-repo-2",
+            "detail":"FETCH: Repository acme-nobody-xyz/missing-repo-2 was not found on GitHub (it may be private or misspelled)",
+            "occurredAt":"2026-12-07T05:12:30.490Z","recordedAt":"2026-12-07T05:12:30.660Z","transitMillis":169}, "…"]}
+```
+
+### GET /api/evaluations/{id}/trace
+The messages of one evaluation, oldest first (same entry shape as above). `404` if the evaluation is unknown.
+
 ### GET /api/evaluations/stats
 `{"byStatus":{"PENDING":0,"QUEUED":0,"ANALYZING":0,"COMPLETED":4,"FAILED":1},"averageScore":79.8}`
 

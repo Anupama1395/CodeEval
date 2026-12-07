@@ -25,6 +25,16 @@ Alternative flows:
 - **2b. GitHub rate limit reached:** same, with advice to set `GITHUB_TOKEN`.
 - **2c. Events arrive out of order or twice:** the status machine ignores backward moves; consumers skip duplicates.
 
+Watching the pipeline itself:
+3. The report page shows a **Message trace**: each Kafka message for this evaluation, which service sent
+   it, which services consumed it, and the time since submission.
+4. The **Live pipeline** page shows every message across all evaluations as it happens. It polls
+   `GET /api/evaluations/activity?afterId=…` every 1.5 seconds. The topic that carried a new message lights up in the
+   flow diagram, its count goes up, and the message is added to the top of the feed (filterable by topic).
+   A submit box on the page starts a new evaluation without leaving it.
+- **4a. A message is delivered twice:** it is shown once, because the feed row is written in the same
+  transaction as the consumer's work and the idempotent consumer skips the duplicate.
+
 ## UC3: View the quality report
 1. The user selects an evaluation.
 2. The UI shows the grade, overall score, rule suite, language, stars, fetch and total time, six

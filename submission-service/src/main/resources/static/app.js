@@ -46,7 +46,7 @@ function submitForm() {
       </div>
     </form>`;
 }
-function bindSubmit() {
+function bindSubmit(stay = false) {
   const form = document.getElementById('submit-form');
   const input = document.getElementById('repo-url');
   form.querySelectorAll('[data-repo]').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.repo; input.focus(); }));
@@ -57,7 +57,7 @@ function bindSubmit() {
     try {
       const { status, body } = await api(API, { method: 'POST', body: JSON.stringify({ repositoryUrl: input.value }) });
       toast(status === 202 ? `${body.repository} queued for evaluation.` : `${body.repository} is already being evaluated.`, 'success');
-      location.hash = `#/evaluations/${body.id}`;
+      if (stay) input.value = ''; else location.hash = `#/evaluations/${body.id}`;
     } catch (e) {
       toast(e.message, 'error');
       input.focus();
@@ -86,14 +86,22 @@ function overview() {
         <div class="card-header"><div><h2>Grade distribution</h2><p>Last 50 evaluations</p></div></div>
         <div class="card-body" id="dist"></div>
       </section>
-    </div>`;
+    </div>
+    <section class="card" style="margin-top:20px">
+      <div class="card-header"><div><h2><span class="live-dot"></span>Live pipeline</h2><p>Kafka messages between the services as they happen</p></div>
+        <a class="btn btn-secondary btn-sm" href="#/pipeline">Open pipeline view</a></div>
+      <ul class="feed" id="feed"></ul>
+    </section>`;
   bindSubmit();
   const load = async () => {
     try {
-      const [{ body: rows }, { body: stats }] = await Promise.all([api(API), api(`${API}/stats`)]);
+      const [{ body: rows }, { body: stats }, { body: activity }] =
+        await Promise.all([api(API), api(`${API}/stats`), api(`${API}/activity?limit=6`)]);
       renderStats(stats);
       renderRecent(rows.slice(0, 6));
       renderDistribution(rows);
+      render(document.getElementById('feed'), activity.events.length ? activity.events.map(e => feedItem(e)).join('')
+        : `<li class="feed-empty">${empty('activity', 'No messages yet', 'Evaluate a repository and watch its events flow through Kafka.')}</li>`);
     } catch (e) { toast(`Cannot reach the evaluation service: ${e.message}`, 'error'); }
   };
   load();
@@ -264,7 +272,8 @@ function detail(match) {
 
       <section class="card"><div class="card-header"><h2>Progress</h2>
         ${IN_FLIGHT.includes(e.status) ? '<span class="muted">Refreshing automatically…</span>' : `<span class="muted">Took ${seconds(e.durationMillis)}</span>`}</div>
-        ${pipeline(e)}</section>
+        ${pipeline(e)}
+        <div id="trace"></div></section>
 
       ${e.status === 'COMPLETED' ? `
       <section class="card hero" style="margin-top:20px">
@@ -287,8 +296,15 @@ function detail(match) {
       ${e.notes.length ? `<section class="card" style="margin-top:20px"><div class="card-header"><h2>Notes</h2></div>
         <ul class="list">${e.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`);
   };
-  load();
-  poll(load, 2000);
+  const loadTrace = async () => {
+    try {
+      const rows = (await api(`${API}/${encodeURIComponent(id)}/trace`)).body;
+      render(document.getElementById('trace'), rows.length ? traceList(rows) : '');
+    } catch (_) { /* the report itself shows any error */ }
+  };
+  const both = async () => { await load(); await loadTrace(); };
+  both();
+  poll(both, 2000);
 }
 
 // ---------- leaderboard ----------
@@ -547,6 +563,108 @@ function renderComparison(reports) {
         : `<p class="muted" style="padding:0 18px 8px">No recommendations: every check passed.</p>`}</section>`; }).join('')}</div>`;
 }
 
+// ---------- pipeline (live Kafka activity) ----------
+// The submission service records every message it publishes or processes; this page polls for
+// new ones (afterId), prepends them, and pulses the topic in the flow diagram that just carried one.
+const EVENT_LABEL = { REQUESTED: 'Requested', FETCHED: 'Fetched', COMPLETED: 'Completed', FAILED: 'Failed' };
+const short = svc => svc.replace('-service', '');
+function feedItem(e, fresh = false) {
+  return `<li class="feed-item evt-${esc(e.type)} ${fresh ? 'fresh' : ''}">
+    <span class="feed-dot"></span>
+    <div class="feed-main">
+      <div class="feed-title"><span class="evt">${EVENT_LABEL[e.type] || esc(e.type)}</span>
+        ${e.repository ? `<a href="#/evaluations/${esc(e.evaluationId)}">${esc(e.repository)}</a>` : `<span class="muted">${esc(e.evaluationId)}</span>`}</div>
+      <div class="feed-route">${esc(short(e.from))} ${icon('send', 'icon arrow-icon')} ${e.to.map(t => esc(short(t))).join(', ')}
+        <code>${esc(e.topic)}</code></div>
+      ${e.detail ? `<div class="feed-detail">${esc(e.detail)}</div>` : ''}
+    </div>
+    <div class="feed-meta"><span title="${esc(dateTime(e.recordedAt))}">${ago(e.recordedAt)}</span>
+      ${e.transitMillis != null ? `<span class="transit">${e.transitMillis.toLocaleString()} ms after sending</span>` : '<span class="transit">published</span>'}</div>
+  </li>`;
+}
+function traceList(rows) {
+  const t0 = new Date(rows[0].recordedAt);
+  return `<div class="trace"><div class="trace-head"><h3>Message trace</h3>
+      <span class="muted">The Kafka messages behind this evaluation, in order</span></div>
+    <ol>${rows.map(e => `<li class="evt-${esc(e.type)}"><span class="feed-dot"></span>
+      <span class="t">+${((new Date(e.recordedAt) - t0) / 1000).toFixed(2)} s</span>
+      <span class="evt">${EVENT_LABEL[e.type] || esc(e.type)}</span>
+      <code>${esc(e.topic)}</code>
+      <span class="muted">${esc(short(e.from))} → ${e.to.map(t => esc(short(t))).join(', ')}</span>
+      ${e.detail ? `<span class="trace-detail">${esc(e.detail)}</span>` : ''}</li>`).join('')}</ol></div>`;
+}
+const FLOW = [
+  { node: 'Submission', port: 8090, note: 'validates, stores status' },
+  { edge: 'REQUESTED', topic: 'evaluation.requested' },
+  { node: 'Repo fetcher', port: 8091, note: 'GitHub REST API + cache' },
+  { edge: 'FETCHED', topic: 'repository.fetched' },
+  { node: 'Analyzer', port: 8092, note: 'six categories, A–F grade' },
+  { edge: 'COMPLETED', topic: 'evaluation.completed' },
+  { node: 'Report + alerts', port: '8090 · 8093', note: 'status updated, webhooks sent' },
+];
+function flowDiagram(counts) {
+  return `<div class="flow">${FLOW.map(f => f.node
+    ? `<div class="flow-node"><b>${f.node}</b><span class="port">:${f.port}</span><span class="note">${f.note}</span></div>`
+    : `<div class="flow-edge" data-type="${f.edge}"><code>${f.topic}</code><div class="wire"><i></i></div>
+        <span class="count" id="count-${f.edge}">${counts[f.edge] ?? 0}</span></div>`).join('')}</div>
+    <div class="flow-failed" data-type="FAILED">${icon('alert')}Any service that gives up publishes
+      <code>evaluation.failed</code> → submission + notification <span class="count" id="count-FAILED">${counts.FAILED ?? 0}</span></div>`;
+}
+function pipelinePage() {
+  clearInterval(timer);
+  CodeEval.setActive('pipeline');
+  setCrumbs(['Pipeline']);
+  let filter = '';
+  let rows = [];
+  let lastId = null;
+  view.innerHTML = `
+    <div class="page-header"><div><h1><span class="live-dot"></span>Live pipeline</h1>
+      <p class="lead">Every Kafka message between the four services, as it happens. Submit a repository below and watch it move through.</p></div></div>
+    ${submitForm()}
+    <section class="card" style="margin-top:20px"><div class="card-header"><div><h2>Message flow</h2>
+      <p>Counts are messages per topic; a topic lights up when a message passes through it.</p></div></div>
+      <div class="card-body" id="flow"></div></section>
+    <section class="card" style="margin-top:20px"><div class="card-header"><h2>Messages</h2>
+      <div class="chips" id="type-filter">${['', 'REQUESTED', 'FETCHED', 'COMPLETED', 'FAILED'].map(t =>
+        `<button type="button" class="chip ${t === '' ? 'on' : ''}" data-type="${t}">${t ? EVENT_LABEL[t] : 'All'}</button>`).join('')}</div></div>
+      <ul class="feed" id="feed-list"><li><div class="card-body"><div class="skeleton"></div></div></li></ul></section>`;
+  bindSubmit(true);
+  const draw = freshIds => {
+    const shown = rows.filter(r => !filter || r.type === filter);
+    document.getElementById('feed-list').innerHTML = shown.length ? shown.map(r => feedItem(r, freshIds.has(r.id))).join('')
+      : `<li class="feed-empty">${empty('activity', filter ? 'No messages of this type yet' : 'No messages yet', 'Submit a repository above.')}</li>`;
+  };
+  document.getElementById('type-filter').addEventListener('click', ev => {
+    const b = ev.target.closest('.chip');
+    if (!b) return;
+    filter = b.dataset.type;
+    document.querySelectorAll('#type-filter .chip').forEach(c => c.classList.toggle('on', c === b));
+    draw(new Set());
+  });
+  const load = async () => {
+    let data;
+    try { data = (await api(`${API}/activity?limit=100${lastId != null ? `&afterId=${lastId}` : ''}`)).body; }
+    catch (e) { if (lastId == null) failure(e); return; }
+    const first = lastId == null;
+    if (first) document.getElementById('flow').innerHTML = flowDiagram(data.counts);
+    Object.entries(data.counts).forEach(([t, n]) => { const el = document.getElementById(`count-${t}`); if (el) el.textContent = n; });
+    if (!data.events.length && !first) return;
+    rows = [...data.events, ...rows].slice(0, 100);
+    if (rows.length) lastId = rows[0].id; else lastId = 0;
+    const fresh = first ? new Set() : new Set(data.events.map(e => e.id));
+    if (!first) new Set(data.events.map(e => e.type)).forEach(type => {
+      document.querySelectorAll(`[data-type="${type}"]`).forEach(edge => {
+        if (!edge.classList.contains('chip')) {
+          edge.classList.remove('pulse'); void edge.offsetWidth; edge.classList.add('pulse');
+        }
+      });
+    });
+    draw(fresh);
+  };
+  load();
+  poll(load, 1500);
+}
+
 // ---------- boot ----------
 view.addEventListener('click', e => {
   const row = e.target.closest('[data-href]');
@@ -561,4 +679,5 @@ CodeEval.router([
   [/^\/leaderboard$/, leaderboard],
   [/^\/insights$/, insights],
   [/^\/compare$/, compare],
+  [/^\/pipeline$/, pipelinePage],
 ]);

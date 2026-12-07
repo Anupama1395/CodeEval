@@ -79,6 +79,18 @@ class EvaluationControllerTest {
     }
 
     @Test
+    void activityAndTraceRoutesAreNotMistakenForEvaluationIds() throws Exception {
+        given(facade.activity(50, null)).willReturn(new com.codeeval.submission.application.PipelineActivity.Summary(
+                java.util.Map.of("REQUESTED", 1L), List.of()));
+        given(facade.trace("e1")).willReturn(List.of());
+        given(facade.trace("nope")).willThrow(new EvaluationNotFoundException("nope"));
+
+        mvc.perform(get("/api/evaluations/activity")).andExpect(status().isOk()).andExpect(jsonPath("$.counts.REQUESTED").value(1));
+        mvc.perform(get("/api/evaluations/e1/trace")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/evaluations/nope/trace")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void unknownIdReturns404() throws Exception {
         given(facade.get("nope")).willThrow(new EvaluationNotFoundException("nope"));
 

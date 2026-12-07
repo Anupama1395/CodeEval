@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Facade + status service against a real (in-memory) database; Kafka is replaced by a recorder. */
 @DataJpaTest
-@Import({EvaluationService.class, EvaluationFacadeTest.Config.class})
+@Import({EvaluationService.class, PipelineActivity.class, EvaluationFacadeTest.Config.class})
 class EvaluationFacadeTest {
 
     @TestConfiguration
@@ -48,6 +48,8 @@ class EvaluationFacadeTest {
     EvaluationRepository repository;
     @Autowired
     EvaluationService service;
+    @Autowired
+    PipelineActivity activity;
 
     private final List<IntegrationEvent> published = new ArrayList<>();
     private boolean brokerDown;
@@ -60,7 +62,7 @@ class EvaluationFacadeTest {
             assertThat(topic).isEqualTo(Topics.EVALUATION_REQUESTED);
             published.add(event);
         };
-        facade = new EvaluationFacade(new RepositoryUrlValidator(), repository, service, publisher, Clock.systemUTC());
+        facade = new EvaluationFacade(new RepositoryUrlValidator(), repository, service, publisher, Clock.systemUTC(), activity);
     }
 
     @Test
@@ -127,6 +129,48 @@ class EvaluationFacadeTest {
         assertThat(view.categories()).singleElement().extracting(CategoryResult::score).isEqualTo(80);
         assertThat(facade.leaderboard(10)).extracting(EvaluationView::repository).containsExactly("acme/app");
         assertThat(facade.stats().byStatus()).containsEntry(EvaluationStatus.COMPLETED, 1L);
+    }
+
+    @Test
+    void thePipelineFeedRecordsEveryMessageNewestFirstAndEachReportGetsItsTrace() {
+        String id = facade.submit("acme/app").evaluation().id();
+        Instant sentAt = Instant.now().minusMillis(250);
+        RepositorySnapshot snapshot = new RepositorySnapshot("acme", "app", "acme/app", "Demo", "", "main", "Java",
+                Map.of(), 1200, 0, 0, null, List.of(), false, sentAt, sentAt, List.of("pom.xml", "src/A.java"), false, "", List.of());
+        activity.received(RepositoryFetched.of(id, snapshot, 300, false, sentAt));
+        activity.received(new EvaluationCompleted(EvaluationCompleted.idFor(id), id, "acme/app", "JVM (Java/Kotlin)",
+                "Java", 77.5, "B", List.of(), List.of(), Instant.now()));
+
+        PipelineActivity.Summary feed = facade.activity(50, null);
+        assertThat(feed.events()).extracting(PipelineActivity.Entry::type).containsExactly("COMPLETED", "FETCHED", "REQUESTED");
+        assertThat(feed.counts()).containsEntry("REQUESTED", 1L).containsEntry("FETCHED", 1L)
+                .containsEntry("COMPLETED", 1L).containsEntry("FAILED", 0L);
+
+        PipelineActivity.Entry fetched = feed.events().get(1);
+        assertThat(fetched.from()).isEqualTo("repo-fetcher-service");
+        assertThat(fetched.to()).containsExactly("analyzer-service", "submission-service");
+        assertThat(fetched.detail()).isEqualTo("Java · 2 files · 1,200 stars · GitHub 300 ms");
+        assertThat(fetched.transitMillis()).isGreaterThanOrEqualTo(250);
+        assertThat(feed.events().get(2).transitMillis()).as("published here, so no transit time").isNull();
+        assertThat(feed.events().get(0).detail()).isEqualTo("Grade B · 77.5/100 · JVM (Java/Kotlin) rules");
+
+        Long requestedId = feed.events().get(2).id();
+        assertThat(facade.activity(50, requestedId).events()).as("polling returns only newer events").hasSize(2);
+        assertThat(facade.trace(id)).extracting(PipelineActivity.Entry::type).containsExactly("REQUESTED", "FETCHED", "COMPLETED");
+        assertThatThrownBy(() -> facade.trace("nope")).isInstanceOf(EvaluationNotFoundException.class);
+    }
+
+    @Test
+    void aFailureInTheFeedNamesTheStageTheSenderAndTheRepository() {
+        String id = facade.submit("acme/missing").evaluation().id();
+        activity.received(EvaluationFailed.of(id, EvaluationFailed.Stage.FETCH, "Repository not found", Instant.now()));
+
+        PipelineActivity.Entry failed = facade.activity(1, null).events().getFirst();
+        assertThat(failed.type()).isEqualTo("FAILED");
+        assertThat(failed.from()).isEqualTo("repo-fetcher-service");
+        assertThat(failed.repository()).isEqualTo("acme/missing");
+        assertThat(failed.detail()).isEqualTo("FETCH: Repository not found");
+        assertThat(failed.to()).contains("notification-service");
     }
 
     @Test

@@ -93,6 +93,7 @@ twice, or out of order.
 | Kafka down when a user submits | Fail fast (5 s); mark the evaluation FAILED; answer 503 | `EvaluationFacade` |
 | A bug in an analyzer | Publish `EvaluationFailed(ANALYSIS)` so the evaluation does not stay stuck | `RepositoryFetchedConsumer` |
 | A service restarts mid-evaluation | Kafka keeps the message; the consumer group resumes from the last committed offset | Kafka |
+| The Live pipeline feed showing a message twice, or one that was rolled back | The feed row is written in the same transaction as the consumer's status change, so it is skipped and rolled back together with it | `PipelineActivity`, submission listeners |
 | A webhook is slow or down | Retry that one destination (3 attempts, growing pause) and record SENT/FAILED per destination; never throw, so Kafka does not redeliver and the other subscribers are not notified twice | `RetryingSender`, `CompositeChannel` |
 | A failure arrives before the request (topics are read independently) | Notify anyway, with the evaluation id instead of the repository name | `EvaluationFailedConsumer` |
 

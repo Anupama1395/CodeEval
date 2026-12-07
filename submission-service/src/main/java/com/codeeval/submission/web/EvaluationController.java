@@ -3,6 +3,7 @@ package com.codeeval.submission.web;
 import com.codeeval.submission.application.EvaluationFacade;
 import com.codeeval.submission.application.EvaluationView;
 import com.codeeval.submission.application.InsightsCalculator;
+import com.codeeval.submission.application.PipelineActivity;
 import com.codeeval.submission.domain.EvaluationStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,8 @@ import java.util.List;
  * GET  /api/evaluations/leaderboard  best score per repository
  * GET  /api/evaluations/stats        counts per status and average score
  * GET  /api/evaluations/insights     grades, category averages, languages, score trend, common advice
+ * GET  /api/evaluations/activity[?limit=50&amp;afterId=N]   the live Kafka pipeline feed, newest first
+ * GET  /api/evaluations/{id}/trace   one evaluation's Kafka messages, oldest first
  * </pre>
  */
 @RestController
@@ -62,6 +65,17 @@ public class EvaluationController {
     @GetMapping("/leaderboard")
     public List<EvaluationView> leaderboard(@RequestParam(defaultValue = "10") int size) {
         return facade.leaderboard(Math.clamp(size, 1, 50));
+    }
+
+    @GetMapping("/activity")
+    public PipelineActivity.Summary activity(@RequestParam(defaultValue = "50") int limit,
+                                             @RequestParam(required = false) Long afterId) {
+        return facade.activity(limit, afterId);
+    }
+
+    @GetMapping("/{id}/trace")
+    public List<PipelineActivity.Entry> trace(@PathVariable String id) {
+        return facade.trace(id);
     }
 
     @GetMapping("/insights")

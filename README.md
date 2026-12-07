@@ -28,7 +28,7 @@ the outcomes they care about.
 | Stack | Java 26, Spring Boot 4.2, Spring for Apache Kafka 4.2, Spring Data JPA, H2, Gradle multi-module |
 | Design patterns | 15 patterns: 14 GoF + Specification (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
 | Web UI | One product UI across two services: shared sidebar, design system and page shell kept once in `ui/` and copied into each service at build time |
-| Tests | 116 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
+| Tests | 120 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
 | Refactoring | `git diff v1-generated v2-refactored` (see [docs/REFACTORING.md](docs/REFACTORING.md)) |
 
 ## Services
@@ -85,7 +85,9 @@ evaluation.requested / .completed / .failed ──▶ notification-service ─�
 ```
 Open **http://localhost:8090**. The sidebar has two sections:
 - **Evaluate** (submission-service, 8090): Overview with the submit box and live stats, Evaluations
-  (search, status and grade filters, paging), a report page per evaluation, the Leaderboard,
+  (search, status and grade filters, paging), a report page per evaluation with its Kafka message
+  trace, the **Live pipeline** (every Kafka message between the four services as it happens: a flow
+  diagram whose topics light up, counts per topic, and a filterable feed), the Leaderboard,
   **Insights** (score trend, grade spread, category health with the best and weakest repository,
   languages, and the advice given to the most repositories) and **Compare** (two to four
   repositories side by side: a dot plot per category, a score table with the winner of each row,
@@ -110,7 +112,7 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 
 ### Test
 ```bash
-./gradlew test       # all 116 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
+./gradlew test       # all 120 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
 ```
 
 | Module | Tests | What they cover |
@@ -118,7 +120,7 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 | common-events | 8 | JSON round trip, unknown fields, deterministic ids, idempotent consumer |
 | repo-fetcher-service | 14 | GitHub adapter against a mock server (200/404/403/409, truncation), cache proxy, retry command, consumer |
 | analyzer-service | 26 | Each of the six analyzers, suite selection, weighted score and grades, consumer |
-| submission-service | 35 | URL validation chain, status machine, facade with a real database, REST contract, insights calculator, packaged web UI |
+| submission-service | 39 | URL validation chain, status machine, facade with a real database, REST contract, insights calculator, pipeline activity feed, packaged web UI |
 | notification-service | 25 | Specification rules, Composite channel, Decorator retries, Bridge formats against a real HTTP server, consumers, REST contract, packaged web UI |
 | acceptance-tests | 8 | All four services + embedded Kafka + stub GitHub + stub webhooks, driven through the REST API |
 
@@ -135,6 +137,10 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 8. Open **Insights**: the score trend (hover a point), the grade bar, the weakest category across all
    repositories and the most common advice. Then **Compare**: pick `psf/requests`, `spring-projects/spring-petclinic`
    and `golang/example` to see who leads in each category.
+9. Open **Live pipeline** and submit `spring-projects/spring-petclinic` from that page: `evaluation.requested`,
+   then `repository.fetched`, then `evaluation.completed` light up in the flow diagram, and each message appears in the
+   feed with who sent it, who consumed it and how long it took. Submit `someone/does-not-exist` to see an
+   `evaluation.failed` message. The report page shows the same messages as a *Message trace*.
 
 ## Git history
 | Tag | Meaning |
@@ -145,4 +151,5 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 | `v3-notifications` | Fourth service (notification-service) with 4 more patterns; no other service changed |
 | `v4-ui` | One product web UI across both UI services, shared from `ui/` (R12); no API changed |
 | `v5-insights` | Insights and Compare pages; new read-only endpoint `GET /api/evaluations/insights` (R13) |
+| `v6-pipeline` | Live pipeline page and per-report message trace; `GET /api/evaluations/activity` and `/{id}/trace` (R14) |
 | `part2-final` | **Final submission** (same commit as the latest version) |

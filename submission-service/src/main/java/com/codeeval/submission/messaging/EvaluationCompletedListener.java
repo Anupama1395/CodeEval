@@ -5,6 +5,7 @@ import com.codeeval.events.Topics;
 import com.codeeval.events.consumer.AbstractEventConsumer;
 import com.codeeval.events.consumer.ProcessedEventStore;
 import com.codeeval.submission.application.EvaluationService;
+import com.codeeval.submission.application.PipelineActivity;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class EvaluationCompletedListener extends AbstractEventConsumer<EvaluationCompleted> {
 
     private final EvaluationService service;
+    private final PipelineActivity activity;
 
-    public EvaluationCompletedListener(ProcessedEventStore processed, EvaluationService service) {
+    public EvaluationCompletedListener(ProcessedEventStore processed, EvaluationService service, PipelineActivity activity) {
         super(EvaluationCompleted.class, processed);
         this.service = service;
+        this.activity = activity;
     }
 
     @KafkaListener(topics = Topics.EVALUATION_COMPLETED, groupId = "submission-service")
@@ -29,5 +32,6 @@ public class EvaluationCompletedListener extends AbstractEventConsumer<Evaluatio
     @Override
     protected void handle(EvaluationCompleted event) {
         service.complete(event);
+        activity.received(event);   // same transaction: the feed shows each event once
     }
 }
