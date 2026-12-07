@@ -65,7 +65,7 @@ channel × message format. Add unit tests for each pattern, a REST contract test
 scenario with stub webhooks."
 
 **My checks:**
-- `git diff v2-refactored v3-notifications -- submission-service repo-fetcher-service analyzer-service common-events` shows only the UI link; no Java code changed.
+- `git diff v2-final v3-notifications -- submission-service repo-fetcher-service analyzer-service common-events` shows only the UI link; no Java code changed.
 - `./gradlew test`: 108/108.
 - Real run: subscriptions in Slack and Discord format to the built-in demo receiver; golang/example (D) reached both, a missing repository only the "all outcomes" one; an invalid subscription got 400 with both errors.
 

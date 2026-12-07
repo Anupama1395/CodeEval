@@ -127,5 +127,6 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 |---|---|
 | `v1-generated` | First working distributed version (three services, Kafka, GitHub), deliberately unrefined |
 | `v2-refactored` | Refactored design: shared contracts, 11 patterns, idempotency, DLT, tests, docs |
+| `v2-final` | v2 with the fixes found in real runs (the version before the notification service) |
 | `v3-notifications` | Fourth service (notification-service) with 4 more patterns; no other service changed |
 | `part2-final` | **Final submission** (same commit as the latest version) |
