@@ -36,3 +36,10 @@ configure(subprojects.findAll { it.name.endsWith('-service') }) {
 		testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	}
 }
+
+// The two services with a web UI share one stylesheet and page shell, kept once in ui/
+configure(subprojects.findAll { it.name in ['submission-service', 'notification-service'] }) {
+	tasks.named('processResources') {
+		from(rootProject.file('ui')) { into 'static/ui' }
+	}
+}

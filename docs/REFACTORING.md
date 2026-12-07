@@ -218,10 +218,29 @@ Discord-formatted message for golang/example (grade D) and only the "all outcome
 missing repository. On its first start the new service replayed every earlier outcome from Kafka's
 log, a benefit of choosing Kafka over a queue that deletes consumed messages.
 
+## R12. One web UI across two services (duplicated code)
+**Smell.** The submission and notification services each had their own `styles.css` and their own
+copies of the same helpers (HTML escaping, fetch with error handling, time formatting). The two pages
+looked different, a style fix had to be made twice, and each page was a single screen that mixed the
+form, the list, the leaderboard and the report.
+
+**After.** One design system and page shell live in the root `ui/` folder (`codeeval.css`,
+`shell.js`, `favicon.svg`). The root `build.gradle` copies that folder into both services' `static/ui/`
+at `processResources`, so each jar stays self-contained and Docker images need no change. `shell.js`
+provides the shared sidebar (which links across the two services' ports), icons, toasts, the API
+helper, empty states, client-side paging and a small hash router. Each service keeps only its own
+pages in `app.js`: Overview, Evaluations, report and Leaderboard in submission-service; Subscriptions,
+Delivery log and Test inbox in notification-service. The REST APIs did not change.
+
+**Benefit.** No duplicated UI code; a style change is made once. Polled views redraw only when their
+markup changed, so a click or a focused input is never lost to the refresh. Two tests
+(`WebUiResourcesTest`) fail the build if a service stops packaging the shared files.
+
 ---
 
 ## Verification
-- `./gradlew test`: 83/83 pass on v2; **108/108** on v3 (with the notification service).
+- `./gradlew test`: 83/83 pass on v2; 108/108 on v3 (with the notification service); **110/110** after the
+  UI rebuild (two tests that check each service packages the shared UI).
 - Real run against GitHub on the refactored version:
 
 | Repository | Result | Total time |

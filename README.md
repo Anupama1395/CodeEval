@@ -27,7 +27,8 @@ the outcomes they care about.
 | Message broker | Apache Kafka 4 (KRaft), 4 topics + 4 dead-letter topics |
 | Stack | Java 26, Spring Boot 4.2, Spring for Apache Kafka 4.2, Spring Data JPA, H2, Gradle multi-module |
 | Design patterns | 15 patterns: 14 GoF + Specification (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
-| Tests | 108 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
+| Web UI | One product UI across two services: shared sidebar, design system and page shell kept once in `ui/` and copied into each service at build time |
+| Tests | 110 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
 | Refactoring | `git diff v1-generated v2-refactored` (see [docs/REFACTORING.md](docs/REFACTORING.md)) |
 
 ## Services
@@ -82,8 +83,13 @@ evaluation.requested / .completed / .failed ──▶ notification-service ─�
 ./scripts/start-kafka.sh        # or: docker compose up -d kafka
 ./scripts/run-services.sh       # builds and starts all four services (logs in ./logs)
 ```
-Open **http://localhost:8090** and click one of the example repositories.
-Open **http://localhost:8093** to subscribe webhooks and watch notifications arrive.
+Open **http://localhost:8090**. The sidebar has two sections:
+- **Evaluate** (submission-service, 8090): Overview with the submit box and live stats, Evaluations
+  (search, status and grade filters, paging), a report page per evaluation, and the Leaderboard.
+- **Notify** (notification-service, 8093): Subscriptions, Delivery log and a Test inbox.
+
+The stylesheet, icons and page shell live once in `ui/`; Gradle copies them into both services'
+`static/ui/` folder, so the two services look and behave as one application.
 Optional: `export NOTIFY_WEBHOOK_URL=<Slack or Discord webhook URL> NOTIFY_WEBHOOK_FORMAT=SLACK` before
 starting subscribes that webhook automatically.
 
@@ -100,7 +106,7 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 
 ### Test
 ```bash
-./gradlew test       # all 108 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
+./gradlew test       # all 110 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
 ```
 
 | Module | Tests | What they cover |
@@ -108,19 +114,20 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 | common-events | 8 | JSON round trip, unknown fields, deterministic ids, idempotent consumer |
 | repo-fetcher-service | 14 | GitHub adapter against a mock server (200/404/403/409, truncation), cache proxy, retry command, consumer |
 | analyzer-service | 26 | Each of the six analyzers, suite selection, weighted score and grades, consumer |
-| submission-service | 28 | URL validation chain, status machine, facade with a real database, REST contract |
-| notification-service | 24 | Specification rules, Composite channel, Decorator retries, Bridge formats against a real HTTP server, consumers, REST contract |
+| submission-service | 29 | URL validation chain, status machine, facade with a real database, REST contract, packaged web UI |
+| notification-service | 25 | Specification rules, Composite channel, Decorator retries, Bridge formats against a real HTTP server, consumers, REST contract, packaged web UI |
 | acceptance-tests | 8 | All four services + embedded Kafka + stub GitHub + stub webhooks, driven through the REST API |
 
 ## Quick demo (2 minutes)
-1. Open http://localhost:8090 and submit `spring-projects/spring-petclinic`. The status moves
-   QUEUED → ANALYZING → COMPLETED in about 5 seconds. Click the row to see the report.
+1. Open http://localhost:8090 and submit `spring-projects/spring-petclinic`. The report page opens and its
+   progress tracker moves Submitted → Fetched → Analyzed → Completed in about 5 seconds.
 2. Submit `psf/requests` (Python rules) and `golang/example` (generic rules); compare them on the leaderboard.
 3. Submit `https://gitlab.com/a/b`: rejected with 400 before anything reaches Kafka.
-4. Submit `someone/does-not-exist`: the fetcher publishes `EvaluationFailed`; the UI shows *Failed during FETCH*.
+4. Submit `someone/does-not-exist`: the fetcher publishes `EvaluationFailed`; the report shows the failed step and the reason.
 5. Submit `psf/requests` again: "GitHub fetch … (cache)". Check `curl localhost:8091/api/github/cache`.
 6. Show the topics: `kafka-topics --bootstrap-server localhost:9092 --list | grep codeeval`.
-7. Open http://localhost:8093, subscribe the built-in demo webhook (Slack format), evaluate a repository and watch the Slack-formatted message arrive in the *Demo webhook inbox*.
+7. Open **Notify → Subscriptions**, add a subscription to the built-in test inbox (Slack format), press *Send test*, then
+   evaluate a repository and watch the message arrive in **Test inbox** and the **Delivery log**.
 
 ## Git history
 | Tag | Meaning |

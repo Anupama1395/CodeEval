@@ -3,62 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CodeEval: Notifications</title>
-  <link rel="stylesheet" href="styles.css">
+  <title>Notifications · CodeEval</title>
+  <link rel="icon" href="ui/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui/codeeval.css">
 </head>
 <body>
-<header>
-  <div class="brand">
-    <h1>CodeEval Notifications</h1>
-    <p>notification-service · port 8093 · <a href="http://localhost:8090">back to CodeEval</a></p>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs" id="crumbs"></div>
+      <a class="btn" href="#/?new=1" id="new-sub">Add subscription</a>
+    </header>
+    <main class="content" id="view" aria-live="polite"></main>
   </div>
-  <ol class="flow" aria-label="Where notifications come from">
-    <li class="topic">evaluation.completed</li>
-    <li class="topic">evaluation.failed</li>
-    <li><b>notification-service</b><span>own consumer group · rules · retries</span></li>
-    <li class="out">Slack · Discord · any webhook</li>
-  </ol>
-</header>
-
-<main>
-  <div class="columns">
-    <section class="card">
-      <h2>Add a webhook subscription</h2>
-      <form id="subscribe-form">
-        <label for="name">Name</label>
-        <input id="name" placeholder="Team Slack channel">
-        <label for="target">Webhook URL</label>
-        <input id="target" required value="http://localhost:8093/api/demo-webhook">
-        <p class="hint">The default URL is this service's built-in demo receiver. Paste a Slack or Discord
-          webhook URL to send real messages.</p>
-        <div class="grid3">
-          <div><label for="filter">Repositories</label><input id="filter" value="*" title="*, owner/* or owner/name"></div>
-          <div><label for="format">Format</label><select id="format"></select></div>
-          <div><label for="notifyOn">Notify on</label><select id="notifyOn"></select></div>
-        </div>
-        <button type="submit">Subscribe</button>
-        <div id="message" role="status"></div>
-      </form>
-    </section>
-
-    <section class="card">
-      <h2>Subscriptions</h2>
-      <ul id="subscriptions" class="list"><li class="empty">No subscriptions yet.</li></ul>
-    </section>
-  </div>
-
-  <div class="columns">
-    <section class="card">
-      <h2>Recent notifications</h2>
-      <ul id="notifications" class="list"><li class="empty">Evaluate a repository on CodeEval to see one here.</li></ul>
-    </section>
-    <section class="card">
-      <h2>Demo webhook inbox <button id="clear" class="small secondary">Clear</button></h2>
-      <p class="hint">Payloads received at <code>/api/demo-webhook</code>, exactly as a Slack or Discord server would get them.</p>
-      <ul id="inbox" class="list"><li class="empty">Nothing received yet.</li></ul>
-    </section>
-  </div>
-</main>
+</div>
+<script src="ui/shell.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

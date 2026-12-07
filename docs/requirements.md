@@ -63,9 +63,10 @@ Separating them lets each fail, scale and change on its own (see [architecture.m
 | NFR6 | Performance | A typical evaluation completes in 3–6 s (measured on real repositories) |
 | NFR7 | Security | Only GitHub URLs; names validated before any API call; token only from the environment; no repository code is downloaded or executed |
 | NFR8 | Maintainability | Patterns isolate change: a new language is one suite class, a new check is one analyzer |
-| NFR9 | Testability | 108 automated tests; end-to-end tests need no network |
+| NFR9 | Testability | 110 automated tests; end-to-end tests need no network |
 | NFR11 | Extensibility | A new consumer service can be added without changing the others (shown by the notification service) |
 | NFR12 | Isolation from third parties | A failing webhook is retried on its own and recorded; it never blocks a partition or re-notifies other subscribers |
+| NFR13 | Usability | One consistent web UI for both services: sidebar navigation, search, filters and paging on lists, live progress, clear empty, loading and error states |
 | NFR10 | Portability | Runs with Homebrew Kafka or Docker Compose; all ports and URLs configurable via environment |
 
 ## 5. Scope limits
