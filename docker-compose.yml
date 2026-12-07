@@ -1,6 +1,6 @@
 # Kafka only (default):          docker compose up -d kafka
 #   then run the services locally with ./scripts/run-services.sh
-# Kafka + all three services:    docker compose --profile apps up --build
+# Kafka + all four services:     docker compose --profile apps up --build
 services:
   kafka:
     image: apache/kafka:4.1.0
@@ -44,4 +44,14 @@ services:
     ports: ["8092:8092"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on: [kafka]
+
+  notification-service:
+    profiles: [apps]
+    build: { context: ., args: { SERVICE: notification-service } }
+    ports: ["8093:8093"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      NOTIFY_WEBHOOK_FORMAT: ${NOTIFY_WEBHOOK_FORMAT:-SLACK}
     depends_on: [kafka]

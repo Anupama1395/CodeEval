@@ -1,0 +1,38 @@
+@startuml
+title Notification flow: a fourth service on existing topics
+participant "analyzer-service" as A
+queue "evaluation.completed" as T
+participant "submission-service\n(group submission-service)" as S
+participant "EvaluationCompletedConsumer\n(group notification-service)" as C
+participant NotificationDispatcher as D
+participant "Subscription.rule()\n(Specification)" as R
+participant "CompositeChannel" as CC
+participant "WebhookChannel\n+ SlackFormat (Bridge)" as W
+participant "RetryingSender\n(Decorator)" as RS
+participant "Slack / webhook" as H
+database "notification DB" as DB
+
+A -> T : publish EvaluationCompleted (key = evaluationId)
+T -> S : copy 1: status COMPLETED
+T -> C : copy 2 (independent consumer group)
+C -> C : skip if already processed (idempotent)
+C -> D : dispatch(factory.completed(event))
+D -> DB : load subscriptions
+loop each subscription
+  D -> R : isSatisfiedBy(notification)?
+end
+D -> CC : deliver(notification)\n[log + matching webhooks]
+CC -> W : deliver
+W -> W : body = format.render(n)
+W -> RS : send(url, body)
+RS -> H : POST (attempt 1)
+H --> RS : 503
+RS -> H : POST (attempt 2, after a pause)
+H --> RS : 200
+RS --> W : "HTTP 200 after 2 attempts"
+W --> CC : Delivery SENT
+note right of CC : a failing child is caught and\nrecorded as FAILED; the others\nstill receive the notification
+CC --> D : deliveries
+D -> DB : save NotificationRecord + deliveries
+C -> DB : mark event processed
+@enduml

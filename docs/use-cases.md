@@ -43,3 +43,29 @@ Extends UC1 for a repository evaluated before.
 2. `GET :8091/api/github/cache` shows hits, misses and size; `GET :8091/api/github/rate-limit` shows the remaining quota.
 3. `GET :8092/api/rubric` shows the weights; `GET :8092/api/analyses` lists the analyzer's own history.
 4. Unprocessable messages can be inspected on the `*.DLT` topics.
+
+## UC7: Subscribe to notifications
+**Actor:** Team lead. **Precondition:** notification-service is running (port 8093).
+1. The user opens `http://localhost:8093` (or calls `POST /api/subscriptions`), enters a webhook URL,
+   a repository filter (for example `acme/*`), a format (Slack) and when to be notified (low grades).
+2. The service validates every field and saves the subscription (201 Created).
+3. The user clicks **Send test**; the webhook receives a sample message and the page shows `SENT · HTTP 200`.
+
+Alternative flows:
+- **2a. Invalid input** (not http/https, bad filter, unknown format): 400 with every error; nothing saved.
+- **3a. The webhook is unreachable:** the page shows `FAILED` with the reason.
+
+## UC8: Be notified of an outcome
+**Actor:** Team lead (receives), system (sends).
+1. An evaluation completes (or fails) and the analyzer (or fetcher) publishes its event.
+2. notification-service receives its own copy of the event (its own consumer group) and builds a
+   notification: "acme/app scored D (52.3/100). Weakest area: CI/CD. Tip: add a workflow".
+3. It keeps the subscriptions whose rule the notification satisfies and sends it to each, in that
+   subscription's format, plus a line in its log.
+4. It records SENT or FAILED for every destination; the history appears at `/api/notifications`.
+
+Alternative flows:
+- **3a. A webhook answers 5xx or times out:** it is retried up to 3 times; the others are not affected.
+- **3b. The same event is delivered twice by Kafka:** the idempotent consumer ignores the duplicate; no one is notified twice.
+- **2a. A failure arrives before the service has seen the request:** the notification names the evaluation id instead of the repository.
+

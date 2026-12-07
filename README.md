@@ -4,10 +4,11 @@ CS5800 Advanced Software Engineering, Final Project, **Part 2: Distributed Appli
 Author: Anupama Singh, Cal Poly Pomona
 
 CodeEval grades the engineering quality of any public GitHub repository. You paste a repository
-URL; three independent services, connected only by **Apache Kafka**, fetch the repository through
+URL; independent services, connected only by **Apache Kafka**, fetch the repository through
 the **public GitHub REST API**, analyze it with rules for its language, and return a 0–100 score
 and letter grade. The score is built from six categories, each with findings and concrete
-recommendations:
+recommendations. A fourth service then notifies subscribers (Slack, Discord or any webhook) of
+the outcomes they care about.
 
 | Category | Weight | Examples of what is checked |
 |---|---|---|
@@ -20,13 +21,13 @@ recommendations:
 
 | | |
 |---|---|
-| Architecture | 3 microservices + Kafka (event-driven), database per service |
+| Architecture | 4 microservices + Kafka (event-driven), database per service |
 | Public API | GitHub REST API (`api.github.com`): repository, tree, README, languages, commits, rate limit |
-| Custom REST API | `submission-service` `/api/evaluations` (+ read APIs on the other two services) |
+| Custom REST API | `submission-service` `/api/evaluations`, `notification-service` `/api/subscriptions` and `/api/notifications` (+ read APIs on the other services) |
 | Message broker | Apache Kafka 4 (KRaft), 4 topics + 4 dead-letter topics |
 | Stack | Java 26, Spring Boot 4.2, Spring for Apache Kafka 4.2, Spring Data JPA, H2, Gradle multi-module |
-| Design patterns | 11 GoF patterns (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
-| Tests | 83 automated tests, including 7 end-to-end acceptance tests with embedded Kafka |
+| Design patterns | 15 patterns: 14 GoF + Specification (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
+| Tests | 108 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
 | Refactoring | `git diff v1-generated v2-refactored` (see [docs/REFACTORING.md](docs/REFACTORING.md)) |
 
 ## Services
@@ -36,6 +37,7 @@ recommendations:
 | `submission-service` | 8090 | Web UI and custom REST API; validates URLs; tracks status | `evaluations` table |
 | `repo-fetcher-service` | 8091 | The only service that calls GitHub; caching and retries | in-memory cache, `processed_events` |
 | `analyzer-service` | 8092 | Scores a repository snapshot with language-specific rule suites | `analysis_records` table |
+| `notification-service` | 8093 | Notifies webhook subscribers (Slack, Discord, JSON) of outcomes matching their rules; added later without changing the other services | `subscriptions`, `notifications`, `tracked_evaluations` |
 | `common-events` | n/a | Shared library: event records, topic names, JSON mapper, consumer template | no data |
 
 ```
@@ -46,6 +48,9 @@ User → submission-service ──evaluation.requested──▶ repo-fetcher-ser
              └──── (status ANALYZING) ◀──────────┘                      ▼
              ◀────────────── evaluation.completed ─────────────── analyzer-service
              ◀────────────── evaluation.failed (fetcher or analyzer)
+
+evaluation.requested / .completed / .failed ──▶ notification-service ──▶ Slack · Discord · any webhook
+                                               (own consumer group: a second, independent subscriber)
 ```
 
 ## Documentation
@@ -53,13 +58,13 @@ User → submission-service ──evaluation.requested──▶ repo-fetcher-ser
 | Document | Contents |
 |---|---|
 | [docs/requirements.md](docs/requirements.md) | Context, functional and non-functional requirements |
-| [docs/use-cases.md](docs/use-cases.md) | Six use cases with main and alternative flows |
+| [docs/use-cases.md](docs/use-cases.md) | Eight use cases with main and alternative flows |
 | [docs/architecture.md](docs/architecture.md) | Service boundaries, communication flow, data ownership, reliability, why this architecture |
 | [docs/api.md](docs/api.md) | REST API reference with curl examples, and the event contracts |
-| [docs/PATTERNS.md](docs/PATTERNS.md) | All 11 patterns: problem, location, reason |
-| [docs/REFACTORING.md](docs/REFACTORING.md) | v1 → v2: smells, before/after code, benefits |
+| [docs/PATTERNS.md](docs/PATTERNS.md) | All 15 patterns: problem, location, reason |
+| [docs/REFACTORING.md](docs/REFACTORING.md) | v1 → v2: smells, before/after code, benefits; v3: extension without modification |
 | [docs/PROMPTS.md](docs/PROMPTS.md) | AI prompts used and how the output was checked |
-| [docs/uml/](docs/uml) | 11 UML diagrams (PlantUML + PNG) |
+| [docs/uml/](docs/uml) | 13 UML diagrams (PlantUML + PNG) |
 
 ## Setup
 
@@ -75,9 +80,12 @@ User → submission-service ──evaluation.requested──▶ repo-fetcher-ser
 ### Run
 ```bash
 ./scripts/start-kafka.sh        # or: docker compose up -d kafka
-./scripts/run-services.sh       # builds and starts all three services (logs in ./logs)
+./scripts/run-services.sh       # builds and starts all four services (logs in ./logs)
 ```
 Open **http://localhost:8090** and click one of the example repositories.
+Open **http://localhost:8093** to subscribe webhooks and watch notifications arrive.
+Optional: `export NOTIFY_WEBHOOK_URL=<Slack or Discord webhook URL> NOTIFY_WEBHOOK_FORMAT=SLACK` before
+starting subscribes that webhook automatically.
 
 Stop everything:
 ```bash
@@ -87,12 +95,12 @@ Stop everything:
 
 Run one service in development mode instead: `./gradlew :analyzer-service:bootRun`.
 
-Everything in Docker (Kafka plus the three services): `docker compose --profile apps up --build`.
+Everything in Docker (Kafka plus the four services): `docker compose --profile apps up --build`.
 (The Docker files are provided for graders. The demo itself was run with Homebrew Kafka.)
 
 ### Test
 ```bash
-./gradlew test       # all 83 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
+./gradlew test       # all 108 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
 ```
 
 | Module | Tests | What they cover |
@@ -101,7 +109,8 @@ Everything in Docker (Kafka plus the three services): `docker compose --profile 
 | repo-fetcher-service | 14 | GitHub adapter against a mock server (200/404/403/409, truncation), cache proxy, retry command, consumer |
 | analyzer-service | 26 | Each of the six analyzers, suite selection, weighted score and grades, consumer |
 | submission-service | 28 | URL validation chain, status machine, facade with a real database, REST contract |
-| acceptance-tests | 7 | All three services + embedded Kafka + stub GitHub, driven through the REST API |
+| notification-service | 24 | Specification rules, Composite channel, Decorator retries, Bridge formats against a real HTTP server, consumers, REST contract |
+| acceptance-tests | 8 | All four services + embedded Kafka + stub GitHub + stub webhooks, driven through the REST API |
 
 ## Quick demo (2 minutes)
 1. Open http://localhost:8090 and submit `spring-projects/spring-petclinic`. The status moves
@@ -111,9 +120,12 @@ Everything in Docker (Kafka plus the three services): `docker compose --profile 
 4. Submit `someone/does-not-exist`: the fetcher publishes `EvaluationFailed`; the UI shows *Failed during FETCH*.
 5. Submit `psf/requests` again: "GitHub fetch … (cache)". Check `curl localhost:8091/api/github/cache`.
 6. Show the topics: `kafka-topics --bootstrap-server localhost:9092 --list | grep codeeval`.
+7. Open http://localhost:8093, subscribe the built-in demo webhook (Slack format), evaluate a repository and watch the Slack-formatted message arrive in the *Demo webhook inbox*.
 
 ## Git history
 | Tag | Meaning |
 |---|---|
 | `v1-generated` | First working distributed version (three services, Kafka, GitHub), deliberately unrefined |
 | `v2-refactored` | Refactored design: shared contracts, 11 patterns, idempotency, DLT, tests, docs |
+| `part2-final` | Final submission of v2 |
+| `v3-notifications` | Fourth service (notification-service) with 4 more patterns; no other service changed |

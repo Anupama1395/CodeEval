@@ -40,4 +40,36 @@ package "analyzer-service DB" {
     processed_at
   }
 }
+package "notification-service DB" {
+  entity subscriptions {
+    * id : bigint <<PK>>
+    --
+    name, repository_filter
+    target_url, format, notify_on
+    created_at
+  }
+  entity notifications {
+    * id : bigint <<PK>>
+    --
+    evaluation_id, repository, kind
+    title, message, grade, score
+    occurred_at, sent_at
+  }
+  entity notification_deliveries {
+    * notification_id, position <<PK>>
+    --
+    channel, target, status, detail
+  }
+  entity tracked_evaluations {
+    * evaluation_id <<PK>>
+    --
+    repository, requested_at
+  }
+  entity "processed_events" as pe4 {
+    * consumer, event_id <<PK>>
+    processed_at
+  }
+  notifications ||--o{ notification_deliveries
+  note bottom of tracked_evaluations : private copy built from\nEvaluationRequested events
+}
 @enduml

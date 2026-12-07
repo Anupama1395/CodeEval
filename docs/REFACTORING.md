@@ -190,10 +190,38 @@ the fetcher at a stub GitHub just by setting `codeeval.github.base-url`.
 tests start the three real services with an embedded Kafka broker and a stub GitHub server and
 check 7 scenarios (A grade, low grade, not found, invalid URL, cache, duplicate + DLT, leaderboard).
 
+## R11. Extension without modification (v3: the notification service)
+**Goal.** Prove that the refactored design is open for extension: add a feature that needs data from
+every evaluation without touching the services that produce it.
+
+**Before (v2):** the only way to learn about an outcome was to poll the submission service. Adding
+e-mail or Slack alerts there would have mixed notification code (third-party HTTP calls, retries,
+formats) into the service that serves users, and a slow webhook would have slowed down status updates.
+
+**After (v3):** a new `notification-service` with its own consumer group on the existing topics, its
+own database and its own REST API. The design reuses the v2 building blocks unchanged:
+`AbstractEventConsumer` (Template Method: idempotency for free), `EventMapper`, `Topics`, the
+retry + dead-letter error handler. Inside the service, four more patterns keep it small and
+testable: Specification (who is notified), Composite (where), Bridge (in which format) and
+Decorator (retries per webhook).
+
+**What changed elsewhere:** nothing in submission, fetcher or analyzer. Only shared or build files:
+`settings.gradle`, the run script and Docker Compose list the new service, and the submission UI
+shows a link to it. One acceptance test expectation was updated *because the system behaved more
+correctly*: an unreadable message on `evaluation.completed` is now dead-lettered once **per
+consuming service** (two copies instead of one), which is exactly the independence of consumer
+groups.
+
+**Benefit:** 25 new tests (24 unit + 1 end-to-end scenario with two stub webhooks); the original
+tests did not change apart from that expectation. A real run sent a Slack-formatted and a
+Discord-formatted message for golang/example (grade D) and only the "all outcomes" message for a
+missing repository. On its first start the new service replayed every earlier outcome from Kafka's
+log, a benefit of choosing Kafka over a queue that deletes consumed messages.
+
 ---
 
 ## Verification
-- `./gradlew test`: 83/83 pass.
+- `./gradlew test`: 83/83 pass on v2; **108/108** on v3 (with the notification service).
 - Real run against GitHub on the refactored version:
 
 | Repository | Result | Total time |

@@ -11,6 +11,7 @@ header { background: #111827; color: #f9fafb; padding: 20px 32px; }
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .flow li { background: #1f2937; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
 .flow li span { color: #9ca3af; font-size: 11px; }
+.flow a { color: inherit; }
 .flow li.topic { background: none; color: #fbbf24; font-family: ui-monospace, monospace; font-size: 12px; flex-direction: row; white-space: nowrap; }
 .flow li.topic::before { content: "→ "; } .flow li.topic::after { content: " →"; }
 main { max-width: 1200px; margin: 24px auto; padding: 0 24px; }

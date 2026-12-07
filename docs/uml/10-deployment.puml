@@ -13,6 +13,10 @@ node "Developer laptop or Docker host" {
     artifact "port 8092" as p3
     database "data/analyzer.mv.db" as d3
   }
+  node "JVM: notification-service.jar" as N {
+    artifact "port 8093" as p4
+    database "data/notification.mv.db" as d4
+  }
   node "Kafka 4.x broker (KRaft)" as K {
     artifact "port 9092" as kp
   }
@@ -24,4 +28,8 @@ S --> K
 F --> K
 A --> K
 F --> GH : HTTPS\n(optional GITHUB_TOKEN)
+N --> K
+B --> N : HTTP 8093
+cloud "Slack / Discord /\nany webhook" as W
+N --> W : HTTPS POST
 @enduml

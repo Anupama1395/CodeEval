@@ -1,0 +1,141 @@
+@startuml
+title notification-service - classes and patterns (Specification, Composite, Bridge, Decorator)
+skinparam classAttributeIconSize 0
+hide empty members
+
+package messaging {
+  abstract class "AbstractEventConsumer<E>" as AEC <<Template Method>> {
+    + consume(payload) {final}
+    # handle(E)
+  }
+  class EvaluationRequestedConsumer
+  class EvaluationCompletedConsumer
+  class EvaluationFailedConsumer
+  AEC <|-- EvaluationRequestedConsumer
+  AEC <|-- EvaluationCompletedConsumer
+  AEC <|-- EvaluationFailedConsumer
+}
+
+package domain {
+  class Notification <<record>> {
+    evaluationId, repository, kind
+    title, message, grade, score, link
+  }
+  class NotificationFactory {
+    + completed(EvaluationCompleted)
+    + failed(EvaluationFailed, repository)
+    + test(name, now)
+  }
+  enum NotifyOn {
+    ALL
+    FAILURES
+    LOW_GRADES
+    + rule() : NotificationRule
+  }
+  enum WebhookFormat {
+    SLACK
+    DISCORD
+    JSON
+    + format() : MessageFormat
+  }
+}
+
+package rules <<Specification>> {
+  interface NotificationRule {
+    + isSatisfiedBy(Notification) : boolean
+    + and(other) : NotificationRule
+    + or(other) : NotificationRule
+    + negate() : NotificationRule
+  }
+  class NotificationRules {
+    + {static} repository(filter)
+    + {static} failed()
+    + {static} gradeAtOrBelow(grade)
+    + {static} outcome()
+  }
+  NotificationRules ..> NotificationRule : creates
+}
+
+package application {
+  class NotificationDispatcher {
+    + dispatch(Notification) : NotificationRecord
+  }
+  class SubscriptionService {
+    + create(SubscriptionRequest)
+    + delete(id)
+    + test(id) : Delivery
+  }
+}
+
+package channel {
+  interface NotificationChannel <<Composite: component>> {
+    + name()
+    + target()
+    + deliver(Notification) : List<Delivery>
+  }
+  class CompositeChannel <<Composite>> {
+    - children : List<NotificationChannel>
+  }
+  class LogChannel
+  class WebhookChannel <<Bridge: abstraction>> {
+    - url : URI
+  }
+  class ChannelFactory {
+    + forSubscriptions(list) : CompositeChannel
+    + webhook(Subscription) : WebhookChannel
+  }
+  interface MessageFormat <<Bridge: implementor>> {
+    + render(Notification) : String
+  }
+  class SlackFormat
+  class DiscordFormat
+  class JsonFormat
+  class PlainTextFormat
+  interface MessageSender {
+    + send(URI, body) : String
+  }
+  class HttpMessageSender
+  class RetryingSender <<Decorator>> {
+    - delegate : MessageSender
+    - attempts, backoff
+  }
+  NotificationChannel <|.. CompositeChannel
+  NotificationChannel <|.. LogChannel
+  NotificationChannel <|.. WebhookChannel
+  CompositeChannel o--> "*" NotificationChannel
+  WebhookChannel --> MessageFormat
+  LogChannel --> MessageFormat
+  WebhookChannel --> MessageSender
+  MessageFormat <|.. SlackFormat
+  MessageFormat <|.. DiscordFormat
+  MessageFormat <|.. JsonFormat
+  MessageFormat <|.. PlainTextFormat
+  MessageSender <|.. HttpMessageSender
+  MessageSender <|.. RetryingSender
+  RetryingSender o--> MessageSender : wraps
+  ChannelFactory ..> CompositeChannel : builds
+}
+
+package persistence {
+  class Subscription <<entity>> {
+    repositoryFilter, targetUrl
+    format, notifyOn
+    + rule() : NotificationRule
+  }
+  class NotificationRecord <<entity>>
+  class TrackedEvaluation <<entity>>
+}
+
+EvaluationCompletedConsumer --> NotificationFactory
+EvaluationCompletedConsumer --> NotificationDispatcher
+EvaluationFailedConsumer --> TrackedEvaluation : looks up name
+EvaluationRequestedConsumer --> TrackedEvaluation : saves
+NotificationDispatcher --> Subscription : filters by rule()
+NotificationDispatcher --> ChannelFactory
+NotificationDispatcher --> NotificationRecord : saves
+Subscription --> NotifyOn
+Subscription --> WebhookFormat
+Subscription ..> NotificationRule
+WebhookFormat --> MessageFormat
+NotifyOn --> NotificationRule
+@enduml

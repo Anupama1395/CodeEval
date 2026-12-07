@@ -1,11 +1,13 @@
 # CodeEval: Design Patterns
 
-CodeEval uses **11 GoF design patterns** (at least 7 are required), plus several distributed-systems
-patterns. Class diagrams:
+CodeEval uses **15 design patterns** (at least 7 are required): 14 from the Gang of Four book
+plus Specification, and several distributed-systems patterns. Patterns 12–15 were added with the
+fourth service, `notification-service`. Class diagrams:
 - [common-events](uml/05-class-common-events.png)
 - [fetcher](uml/06-class-fetcher.png)
 - [analyzer](uml/07-class-analyzer.png)
 - [submission](uml/08-class-submission.png)
+- [notification](uml/12-class-notification.png)
 
 | # | Pattern | Category | Service | Main classes |
 |---|---|---|---|---|
@@ -20,6 +22,10 @@ patterns. Class diagrams:
 | 9 | Command | Behavioral | fetcher | `Command`, `FetchRepositoryCommand`, `RetryingCommandExecutor` |
 | 10 | Chain of Responsibility | Behavioral | submission | `UrlRule` + 5 rules |
 | 11 | Observer | Behavioral | all | Kafka publish/subscribe (`EventPublisher`, `@KafkaListener` consumers) |
+| 12 | Specification | Behavioral (DDD) | notification | `NotificationRule`, `NotificationRules`, `NotifyOn` |
+| 13 | Composite | Structural | notification | `NotificationChannel`, `CompositeChannel` |
+| 14 | Decorator | Structural | notification | `MessageSender`, `RetryingSender` wrapping `HttpMessageSender` |
+| 15 | Bridge | Structural | notification | `WebhookChannel` × `MessageFormat` (Slack, Discord, JSON, text) |
 
 ---
 
@@ -196,8 +202,69 @@ react, but the producer must not know who they are.
 `RepositoryFetchedListener` (submission).
 
 **Why.** Producers and consumers are decoupled in code, location and time (a consumer that is down
-catches up later). A new observer, for example an e-mail notifier, can subscribe without changing
-any existing service.
+catches up later). A new observer can subscribe without changing any existing service, and this was
+**proven** when `notification-service` was added: it is a new consumer group on
+`evaluation.requested`, `evaluation.completed` and `evaluation.failed`, and no line of the other three
+services changed. When it started for the first time it replayed every past outcome from Kafka's log.
+
+## 12. Specification: `NotificationRule`
+**Problem.** Each subscriber wants different outcomes: "everything", "only failures", "only
+repositories of my organisation that got a D or F". Hard-coding these as `if` statements in the
+dispatcher would grow with every new kind of filter.
+
+**Where.** `notification-service/.../rules/`. `NotificationRule` has `isSatisfiedBy(Notification)` and
+the combinators `and`, `or` and `negate`. `NotificationRules` holds the basic rules (`repository("acme/*")`,
+`failed()`, `gradeAtOrBelow("D")`, `outcome()`), and `NotifyOn` names ready-made combinations:
+```java
+LOW_GRADES(NotificationRules.failed().or(NotificationRules.gradeAtOrBelow("D")));
+// Subscription.rule():
+return NotificationRules.repository(repositoryFilter).and(notifyOn.rule());
+```
+**Why.** Every rule is one small, separately tested predicate (`NotificationRulesTest`), and
+subscriptions are built by combining them. The dispatcher only asks `rule().isSatisfiedBy(n)`.
+A new filter (for example "only repositories in Python") is one new method, no other change.
+
+## 13. Composite: `CompositeChannel`
+**Problem.** One notification goes to the log plus any number of webhooks. The dispatcher should
+not loop over destinations or care how many there are, and one broken destination must not stop
+the others.
+
+**Where.** `notification-service/.../channel/`. `NotificationChannel` (`deliver(Notification)`) is
+implemented by the leaves `LogChannel` and `WebhookChannel` and by `CompositeChannel`, which holds
+a list of channels (possibly other composites) and delivers to each, catching a child's failure and
+recording it. `ChannelFactory.forSubscriptions(matching)` builds the tree for one notification.
+
+**Why.** The dispatcher calls `channel.deliver(n)` once, whatever the size of the tree.
+`CompositeChannelTest` shows that a throwing child is isolated and that composites nest.
+
+## 14. Decorator: `RetryingSender`
+**Problem.** Webhooks fail now and then (timeouts, 503). Retrying the whole Kafka message would
+re-notify the destinations that already succeeded, so retries must happen per destination, without
+complicating the HTTP code.
+
+**Where.** `notification-service/.../channel/sender/`. `RetryingSender` implements `MessageSender`
+and wraps another `MessageSender` (the real `HttpMessageSender`). It retries only retryable
+failures (network errors, 5xx, 429) with a growing pause, and fails at once on a 404.
+```java
+@Bean MessageSender messageSender(NotificationProperties props) {
+    return new RetryingSender(new HttpMessageSender(props.webhookTimeout()), props.retryAttempts(), props.retryBackoff(), Thread::sleep);
+}
+```
+**Why.** The HTTP sender stays simple and the retry policy is reusable and tested on its own with a
+fake sender and a fake clock (`RetryingSenderTest`). Callers only see a `MessageSender`.
+
+## 15. Bridge: `WebhookChannel` × `MessageFormat`
+**Problem.** There are several destinations (log, webhook) and several message formats (Slack,
+Discord, plain JSON, a text line). One class per combination would multiply.
+
+**Where.** The abstraction side is `NotificationChannel` (`LogChannel`, `WebhookChannel`); the
+implementor side is `MessageFormat` (`SlackFormat`, `DiscordFormat`, `JsonFormat`, `PlainTextFormat`).
+A channel is given its format when it is created; `WebhookChannel` also gets its transport
+(`MessageSender`).
+
+**Why.** The two dimensions vary independently: a Microsoft Teams format would be one new class that
+works with every channel, and an e-mail channel would work with every format. `WebhookChannelTest`
+sends the same notification through one channel class with three formats to a real HTTP server.
 
 ---
 
@@ -210,6 +277,8 @@ any existing service.
 | Retry with backoff | `RetryingCommandExecutor` (GitHub), `DefaultErrorHandler` (Kafka) |
 | Published language / shared contracts | `common-events` records |
 | Read model (CQRS-style) | The submission service keeps a denormalized view built from events |
+| Event-carried state transfer | The notification service keeps its own `tracked_evaluations` (id → repository) from `EvaluationRequested`, instead of reading another service's database |
+| Competing vs. independent consumer groups | Each service has its own group, so each gets every event; a group's instances would share partitions |
 | API gateway (edge) | The submission service is the only public entry point |
 
 ## How the patterns were chosen
@@ -224,3 +293,7 @@ Each pattern answers a concrete problem found in v1 (see [REFACTORING.md](REFACT
 | Report fields assembled ad hoc in a `HashMap` | Builder |
 | Regex validation inside the controller | Chain of Responsibility, Facade |
 | Duplicate mappers and copy-pasted listener code | Singleton, Template Method |
+| New feature: subscribers want different filters | Specification |
+| New feature: one notification, many destinations, failures isolated | Composite |
+| New feature: retries per webhook, without re-sending to the others | Decorator |
+| New feature: N destinations × M message formats | Bridge |

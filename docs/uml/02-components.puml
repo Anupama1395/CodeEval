@@ -24,6 +24,15 @@ node "analyzer-service :8092" as A {
   [AnalysisController] as AR
   database "H2 analyzer\nanalysis_records\nprocessed_events" as ADB
 }
+node "notification-service :8093" as N {
+  [3 consumers\n(own consumer group)] as NC
+  [NotificationDispatcher\n+ NotificationRule (Specification)] as ND
+  [CompositeChannel\nLog + Webhook (Bridge)] as NCH
+  [RetryingSender\n(Decorator)] as NS
+  [NotificationController\n(custom REST API + page)] as NR
+  database "H2 notification\nsubscriptions\nnotifications\ntracked_evaluations\nprocessed_events" as NDB
+}
+cloud "Subscribers' webhooks\nSlack / Discord / JSON" as HOOKS
 queue "Apache Kafka (KRaft)" as K {
   collections "codeeval.evaluation.requested" as T1
   collections "codeeval.repository.fetched" as T2
@@ -54,4 +63,14 @@ AC --> ADB
 AC --> T3 : publish
 AC --> T4 : publish on error
 FR ..> GH : rate_limit
+T1 --> NC : subscribe
+T3 --> NC : subscribe
+T4 --> NC : subscribe
+NC --> ND
+ND --> NCH
+NCH --> NS
+NS --> HOOKS : HTTPS POST
+ND --> NDB
+NR --> NDB
+User --> NR : HTTP 8093
 @enduml

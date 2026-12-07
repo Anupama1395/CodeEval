@@ -14,19 +14,21 @@ and a list of specific recommendations.
 The same idea is used in AI research operations, where engineers evaluate many code samples or
 model-generated repositories consistently and at scale.
 
-**Why distributed?** The three steps have different needs:
+**Why distributed?** The steps have different needs:
 
 | Step | Need |
 |---|---|
 | Accepting requests | Must answer instantly and stay up |
 | Fetching from GitHub | Slow (about 1 s), rate-limited, can fail; needs caching and retries |
 | Analyzing | CPU work that should scale with demand |
+| Notifying people | Calls third-party webhooks that may be slow or down; must never slow down or break an evaluation |
 
 Separating them lets each fail, scale and change on its own (see [architecture.md](architecture.md)).
 
 ## 2. Stakeholders
 - **Developer / reviewer:** submits repositories and reads reports.
 - **Operator:** runs the services, watches health, cache and GitHub quota.
+- **Team lead / subscriber:** wants to be told in Slack, Discord or another tool when an evaluation finishes, fails or scores badly.
 - **Course grader:** checks the architecture, patterns, tests and refactoring.
 
 ## 3. Functional requirements
@@ -45,6 +47,9 @@ Separating them lets each fail, scale and change on its own (see [architecture.m
 | FR10 | Report failures with the stage (SUBMISSION, FETCH, ANALYSIS) and a readable reason | `EvaluationFailed` |
 | FR11 | Provide a leaderboard (best score per repository) and statistics | `/leaderboard`, `/stats` |
 | FR12 | Expose the analyzer's rubric and stored reports, and the fetcher's cache and quota | `AnalysisController`, `GitHubStatusController` |
+| FR13 | Let users subscribe webhooks with a repository filter (`*`, `owner/*`, `owner/name`) and a choice of outcomes (all, failures, low grades) | `POST /api/subscriptions`, `NotificationRule` |
+| FR14 | Send each outcome to every matching subscriber in the format it asked for (Slack, Discord, JSON), with the grade, score, weakest area and a tip | `CompositeChannel`, `WebhookChannel`, `MessageFormat` |
+| FR15 | Keep a history of notifications with the result of every delivery, and let users send a test message | `GET /api/notifications`, `POST /api/subscriptions/{id}/test` |
 
 ## 4. Non-functional requirements
 
@@ -58,7 +63,9 @@ Separating them lets each fail, scale and change on its own (see [architecture.m
 | NFR6 | Performance | A typical evaluation completes in 3–6 s (measured on real repositories) |
 | NFR7 | Security | Only GitHub URLs; names validated before any API call; token only from the environment; no repository code is downloaded or executed |
 | NFR8 | Maintainability | Patterns isolate change: a new language is one suite class, a new check is one analyzer |
-| NFR9 | Testability | 83 automated tests; end-to-end tests need no network |
+| NFR9 | Testability | 108 automated tests; end-to-end tests need no network |
+| NFR11 | Extensibility | A new consumer service can be added without changing the others (shown by the notification service) |
+| NFR12 | Isolation from third parties | A failing webhook is retried on its own and recorded; it never blocks a partition or re-notifies other subscribers |
 | NFR10 | Portability | Runs with Homebrew Kafka or Docker Compose; all ports and URLs configurable via environment |
 
 ## 5. Scope limits

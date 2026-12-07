@@ -57,6 +57,22 @@ go QUEUED → COMPLETED with grade A.
 boundaries, communication flow, data ownership, why this architecture), API, patterns,
 refactoring, and 11 UML diagrams in PlantUML."
 
+## Phase 5: Extension (v3, notification service)
+**Instruction:** "Add a fourth service that notifies webhook subscribers (Slack, Discord, JSON) of
+evaluation outcomes. It must not change the other services. Use Specification for subscription
+rules, Composite for fan-out to many destinations, Decorator for per-webhook retries and Bridge for
+channel × message format. Add unit tests for each pattern, a REST contract test, and an acceptance
+scenario with stub webhooks."
+
+**My checks:**
+- `git diff part2-final -- submission-service repo-fetcher-service analyzer-service` shows only the UI link; no Java code changed.
+- `./gradlew test`: 108/108.
+- Real run: subscriptions in Slack and Discord format to the built-in demo receiver; golang/example (D) reached both, a missing repository only the "all outcomes" one; an invalid subscription got 400 with both errors.
+
+**Problems found and fixed:**
+- The DLT acceptance test expected one dead-lettered copy; with two consumer groups there are two. The expectation was corrected (this is the intended behaviour).
+- During the first start the service replayed old events and a failure arrived before its request, giving the title "Evaluation of evaluation <id> failed". The title now falls back to "Evaluation <id> failed" (tested).
+
 ## What I verified myself
 - I can explain every message in the flow and why each service owns its data (architecture.md §2–4).
 - Each pattern in PATTERNS.md exists at the stated class.

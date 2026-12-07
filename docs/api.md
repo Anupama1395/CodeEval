@@ -44,6 +44,48 @@ The best completed score per repository, highest first.
 ### GET /api/evaluations/stats
 `{"byStatus":{"PENDING":0,"QUEUED":0,"ANALYZING":0,"COMPLETED":4,"FAILED":1},"averageScore":79.8}`
 
+## Custom REST API: notification-service (port 8093)
+
+### POST /api/subscriptions
+Subscribe a webhook. Only `targetUrl` is required.
+```bash
+curl -i -X POST localhost:8093/api/subscriptions -H 'Content-Type: application/json' \
+     -d '{"name":"Team Slack","targetUrl":"https://hooks.slack.com/services/T/B/X",
+          "format":"SLACK","repositoryFilter":"acme/*","notifyOn":"LOW_GRADES"}'
+```
+| Field | Values | Default |
+|---|---|---|
+| `targetUrl` | `http://` or `https://` URL | required |
+| `format` | `SLACK` (`{"text":…}`), `DISCORD` (`{"content":…}`), `JSON` (the whole notification) | `JSON` |
+| `repositoryFilter` | `*`, `owner/*` or `owner/name` | `*` |
+| `notifyOn` | `ALL`, `FAILURES`, `LOW_GRADES` (failed, or grade D/F) | `ALL` |
+| `name` | free text, ≤ 80 characters | "Webhook to <host>" |
+
+| Response | When |
+|---|---|
+| `201 Created` + `Location: /api/subscriptions/{id}` | Saved |
+| `400 Bad Request` (problem detail with `errors` array listing every problem) | Invalid URL, filter, name, or unknown enum value |
+
+### GET /api/subscriptions · DELETE /api/subscriptions/{id} (204, or 404)
+### POST /api/subscriptions/{id}/test
+Sends a sample notification to that subscription only and returns the delivery result:
+`{"channel":"webhook/slack","target":"https://…","status":"SENT","detail":"HTTP 200"}`.
+
+### GET /api/notifications[?evaluationId=…]
+The 30 most recent notifications (or those of one evaluation), each with its deliveries:
+```json
+[{"kind":"COMPLETED","repository":"golang/example","title":"golang/example scored D (52.3/100)",
+  "message":"Weakest area: CI/CD (0/100). Tip: Add a GitHub Actions workflow …","grade":"D","score":52.3,
+  "deliveries":[{"channel":"log","status":"SENT"},{"channel":"webhook/slack","status":"SENT","detail":"HTTP 200"},
+                {"channel":"webhook/discord","status":"SENT","detail":"HTTP 200"}]}]
+```
+
+### Demo receiver: POST / GET / DELETE /api/demo-webhook
+A built-in webhook receiver for demos and tests: subscribe `http://localhost:8093/api/demo-webhook`
+and `GET` it to see exactly what Slack or Discord would receive (last 20 payloads, in memory).
+
+Optional: `NOTIFY_WEBHOOK_URL=… NOTIFY_WEBHOOK_FORMAT=SLACK` subscribes one webhook at startup.
+
 ## analyzer-service (port 8092)
 | Endpoint | Returns |
 |---|---|
@@ -68,6 +110,9 @@ All services: `GET /actuator/health`.
 | `GET /repos/{owner}/{repo}/languages` | Bytes per language |
 | `GET /repos/{owner}/{repo}/commits?per_page=30` | Recent activity and authors |
 | `GET /rate_limit` | Quota (operator endpoint) |
+
+Outgoing webhooks (notification-service): `POST <targetUrl>` with a JSON body, 5 s timeout,
+up to 3 attempts for network errors, 5xx and 429; other 4xx are not retried.
 
 Errors are translated: 404 → not found (no retry); 403/429 → rate limit (no retry); 409 → empty
 repository (treated as no files); 5xx/network → retried.

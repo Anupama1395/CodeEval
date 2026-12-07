@@ -5,7 +5,9 @@ import com.codeeval.events.EvaluationCompleted;
 import com.codeeval.events.EventMapper;
 import com.codeeval.events.Topics;
 import com.codeeval.fetcher.RepoFetcherApplication;
+import com.codeeval.notification.NotificationServiceApplication;
 import com.codeeval.submission.SubmissionServiceApplication;
+import com.sun.net.httpserver.HttpServer;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -27,18 +29,23 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Acceptance tests (Given / When / Then) for the whole distributed system: the three real
+ * Acceptance tests (Given / When / Then) for the whole distributed system: the four real
  * Spring Boot services, real Kafka messaging (embedded broker) and a stub GitHub API.
  */
 @EmbeddedKafka(partitions = 1, topics = {
@@ -55,6 +62,7 @@ class CodeEvalAcceptanceTest {
     private static ConfigurableApplicationContext submission;
     private static ConfigurableApplicationContext fetcher;
     private static ConfigurableApplicationContext analyzer;
+    private static ConfigurableApplicationContext notifier;
 
     @BeforeAll
     static void startSystem(EmbeddedKafkaBroker broker) throws Exception {
@@ -70,11 +78,13 @@ class CodeEvalAcceptanceTest {
         fetcher = start(RepoFetcherApplication.class, RepoFetcherApplication.CONFIG_NAME, common, "fetcher",
                 "--codeeval.github.base-url=" + github.baseUrl(), "--codeeval.github.retry-backoff=10ms");
         submission = start(SubmissionServiceApplication.class, SubmissionServiceApplication.CONFIG_NAME, common, "submission");
+        notifier = start(NotificationServiceApplication.class, NotificationServiceApplication.CONFIG_NAME, common, "notification",
+                "--codeeval.notification.retry-backoff=10ms");
     }
 
     @AfterAll
     static void stopSystem() {
-        for (ConfigurableApplicationContext ctx : new ConfigurableApplicationContext[]{submission, fetcher, analyzer}) {
+        for (ConfigurableApplicationContext ctx : new ConfigurableApplicationContext[]{notifier, submission, fetcher, analyzer}) {
             if (ctx != null) ctx.close();
         }
         if (github != null) github.stop();
@@ -119,6 +129,21 @@ class CodeEvalAcceptanceTest {
             Thread.sleep(200);
         }
         throw new AssertionError("Evaluation " + id + " did not finish in 60 s");
+    }
+
+    private static HttpResponse<String> postJson(String url, String json) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Waits until a webhook body containing {@code text} has arrived. */
+    private static String awaitBody(List<String> bodies, String text) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (System.nanoTime() < deadline) {
+            for (String body : bodies) if (body.contains(text)) return body;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("No webhook call containing " + text + " in " + bodies);
     }
 
     private static String submitAndGetId(String repositoryUrl) throws Exception {
@@ -237,15 +262,19 @@ class CodeEvalAcceptanceTest {
         // And a message that is not valid JSON is published
         template.send(new ProducerRecord<>(Topics.EVALUATION_COMPLETED, "poison", "{this is not json")).get();
 
-        // Then the unreadable message ends up on the dead-letter topic
+        // Then the unreadable message ends up on the dead-letter topic, once for each service that
+        // consumes the topic (submission-service and notification-service), and blocks neither
         Map<String, Object> consumerProps = KafkaTestUtils.consumerProps(kafka, "dlt-check", false);
         consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         try (Consumer<String, String> dlt = new DefaultKafkaConsumerFactory<>(consumerProps, new StringDeserializer(),
                 new StringDeserializer()).createConsumer()) {
             kafka.consumeFromAnEmbeddedTopic(dlt, Topics.deadLetter(Topics.EVALUATION_COMPLETED));
-            ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(dlt,
-                    Topics.deadLetter(Topics.EVALUATION_COMPLETED), Duration.ofSeconds(20));
-            assertThat(dead.value()).isEqualTo("{this is not json");
+            List<String> dead = new ArrayList<>();
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            while (dead.size() < 2 && System.nanoTime() < deadline) {
+                for (ConsumerRecord<String, String> record : dlt.poll(Duration.ofMillis(500))) dead.add(record.value());
+            }
+            assertThat(dead).containsExactly("{this is not json", "{this is not json");
         }
 
         // And the duplicate did not change the stored result
@@ -267,5 +296,59 @@ class CodeEvalAcceptanceTest {
         assertThat(board.get(0).path("repository").asString()).isEqualTo("acme/good-java");
         assertThat(stats.path("byStatus").path("COMPLETED").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(rubric.path("categories").size()).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("A fourth service notifies webhook subscribers of the outcomes that match their rules")
+    void subscribersAreNotifiedThroughTheNotificationService() throws Exception {
+        // Given a webhook receiver (standing in for Slack) with two subscriptions:
+        // every outcome as JSON, and only failures or low grades for acme/* in Slack format
+        List<String> allOutcomes = new CopyOnWriteArrayList<>();
+        List<String> slackAlerts = new CopyOnWriteArrayList<>();
+        HttpServer hooks = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        hooks.createContext("/all", ex -> {
+            allOutcomes.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        hooks.createContext("/slack", ex -> {
+            slackAlerts.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        hooks.start();
+        try {
+            String base = "http://localhost:" + hooks.getAddress().getPort();
+            assertThat(postJson(url(notifier, "/api/subscriptions"),
+                    "{\"targetUrl\":\"" + base + "/all\",\"format\":\"JSON\"}").statusCode()).isEqualTo(201);
+            assertThat(postJson(url(notifier, "/api/subscriptions"), "{\"targetUrl\":\"" + base
+                    + "/slack\",\"format\":\"SLACK\",\"repositoryFilter\":\"acme/*\",\"notifyOn\":\"LOW_GRADES\"}")
+                    .statusCode()).isEqualTo(201);
+
+            // When a good repository and a missing repository are evaluated
+            String good = submitAndGetId("acme/good-java");
+            String missing = submitAndGetId("acme/no-such-repo");
+            awaitFinished(good);
+            awaitFinished(missing);
+
+            // Then the JSON subscriber hears about both outcomes
+            JsonNode goodNote = JSON.readTree(awaitBody(allOutcomes, good));
+            assertThat(goodNote.path("kind").asString()).isEqualTo("COMPLETED");
+            assertThat(goodNote.path("grade").asString()).isEqualTo("A");
+            JsonNode failedNote = JSON.readTree(awaitBody(allOutcomes, missing));
+            assertThat(failedNote.path("kind").asString()).isEqualTo("FAILED");
+            assertThat(failedNote.path("title").asString()).isEqualTo("Evaluation of acme/no-such-repo failed");
+
+            // And the Slack subscriber gets the failure in Slack's format, but not the A grade
+            String alert = awaitBody(slackAlerts, missing);
+            assertThat(JSON.readTree(alert).path("text").asString()).startsWith("*[FAILED] Evaluation of acme/no-such-repo failed*");
+            assertThat(slackAlerts).noneMatch(body -> body.contains(good));
+
+            // And the notification history records every delivery
+            JsonNode history = getJson(url(notifier, "/api/notifications?evaluationId=" + missing));
+            assertThat(history.get(0).path("deliveries").toString()).contains("webhook/slack", "SENT");
+        } finally {
+            hooks.stop(0);
+        }
     }
 }

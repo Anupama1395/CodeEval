@@ -1,3 +1,3 @@
 rootProject.name = 'codeeval'
 
-include 'common-events', 'submission-service', 'repo-fetcher-service', 'analyzer-service', 'acceptance-tests'
+include 'common-events', 'submission-service', 'repo-fetcher-service', 'analyzer-service', 'notification-service', 'acceptance-tests'
