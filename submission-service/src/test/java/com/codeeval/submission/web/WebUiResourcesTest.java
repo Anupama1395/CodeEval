@@ -20,6 +20,16 @@ class WebUiResourcesTest {
                 "the page registers itself in the shared sidebar");
     }
 
+    @Test
+    void insightsAndCompareAreRoutedAndInTheSidebar() throws IOException {
+        String app = read("/static/app.js");
+        assertTrue(app.contains("[/^\\/insights$/, insights]"), "#/insights route");
+        assertTrue(app.contains("[/^\\/compare$/, compare]"), "#/compare route");
+        assertTrue(app.contains("`${API}/insights`"), "the Insights page reads the insights endpoint");
+        String shell = read("/static/ui/shell.js");
+        assertTrue(shell.contains("href: '#/insights'") && shell.contains("href: '#/compare'"), "sidebar links");
+    }
+
     private String read(String path) throws IOException {
         try (InputStream in = getClass().getResourceAsStream(path)) {
             assertNotNull(in, path);

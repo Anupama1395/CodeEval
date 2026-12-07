@@ -236,11 +236,27 @@ Delivery log and Test inbox in notification-service. The REST APIs did not chang
 markup changed, so a click or a focused input is never lost to the refresh. Two tests
 (`WebUiResourcesTest`) fail the build if a service stops packaging the shared files.
 
+## R13. Insights without putting statistics in the controller or the page (v5)
+**Smell to avoid.** The Insights page needs averages, a median, grade counts, "latest evaluation per
+repository" and counts of repeated advice. Computed in JavaScript, every browser would download
+every report; computed in the controller, the logic would be untestable without HTTP and a database.
+
+**After.** `InsightsCalculator` is a pure function (`calculate(List<Sample>) → Insights`) over plain
+records, with no Spring and no JPA. `EvaluationFacade.insights()` maps the entities to samples (one
+query, `findTop500ByStatusOrderByCompletedAtDesc`) and the controller only exposes it at
+`GET /api/evaluations/insights`. The Compare page needed no new endpoint: it reuses
+`/leaderboard` and `/{id}`. No existing endpoint, event or service changed.
+
+**Benefit.** Every number is unit tested (`InsightsCalculatorTest`, 4 tests); the controller test checks
+that `/insights` is not taken for an evaluation id; `WebUiResourcesTest` checks the two routes and the
+sidebar links.
+
 ---
 
 ## Verification
 - `./gradlew test`: 83/83 pass on v2; 108/108 on v3 (with the notification service); **110/110** after the
-  UI rebuild (two tests that check each service packages the shared UI).
+  UI rebuild (two tests that check each service packages the shared UI); **116/116** with Insights and
+  Compare (R13).
 - Real run against GitHub on the refactored version:
 
 | Repository | Result | Total time |

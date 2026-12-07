@@ -28,7 +28,7 @@ the outcomes they care about.
 | Stack | Java 26, Spring Boot 4.2, Spring for Apache Kafka 4.2, Spring Data JPA, H2, Gradle multi-module |
 | Design patterns | 15 patterns: 14 GoF + Specification (see [docs/PATTERNS.md](docs/PATTERNS.md)) |
 | Web UI | One product UI across two services: shared sidebar, design system and page shell kept once in `ui/` and copied into each service at build time |
-| Tests | 110 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
+| Tests | 116 automated tests, including 8 end-to-end acceptance tests with embedded Kafka |
 | Refactoring | `git diff v1-generated v2-refactored` (see [docs/REFACTORING.md](docs/REFACTORING.md)) |
 
 ## Services
@@ -85,7 +85,11 @@ evaluation.requested / .completed / .failed ──▶ notification-service ─�
 ```
 Open **http://localhost:8090**. The sidebar has two sections:
 - **Evaluate** (submission-service, 8090): Overview with the submit box and live stats, Evaluations
-  (search, status and grade filters, paging), a report page per evaluation, and the Leaderboard.
+  (search, status and grade filters, paging), a report page per evaluation, the Leaderboard,
+  **Insights** (score trend, grade spread, category health with the best and weakest repository,
+  languages, and the advice given to the most repositories) and **Compare** (two to four
+  repositories side by side: a dot plot per category, a score table with the winner of each row,
+  and what each one should fix first).
 - **Notify** (notification-service, 8093): Subscriptions, Delivery log and a Test inbox.
 
 The stylesheet, icons and page shell live once in `ui/`; Gradle copies them into both services'
@@ -106,7 +110,7 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 
 ### Test
 ```bash
-./gradlew test       # all 110 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
+./gradlew test       # all 116 tests; no Kafka or internet needed (embedded Kafka + stub GitHub)
 ```
 
 | Module | Tests | What they cover |
@@ -114,7 +118,7 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 | common-events | 8 | JSON round trip, unknown fields, deterministic ids, idempotent consumer |
 | repo-fetcher-service | 14 | GitHub adapter against a mock server (200/404/403/409, truncation), cache proxy, retry command, consumer |
 | analyzer-service | 26 | Each of the six analyzers, suite selection, weighted score and grades, consumer |
-| submission-service | 29 | URL validation chain, status machine, facade with a real database, REST contract, packaged web UI |
+| submission-service | 35 | URL validation chain, status machine, facade with a real database, REST contract, insights calculator, packaged web UI |
 | notification-service | 25 | Specification rules, Composite channel, Decorator retries, Bridge formats against a real HTTP server, consumers, REST contract, packaged web UI |
 | acceptance-tests | 8 | All four services + embedded Kafka + stub GitHub + stub webhooks, driven through the REST API |
 
@@ -128,6 +132,9 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 6. Show the topics: `kafka-topics --bootstrap-server localhost:9092 --list | grep codeeval`.
 7. Open **Notify → Subscriptions**, add a subscription to the built-in test inbox (Slack format), press *Send test*, then
    evaluate a repository and watch the message arrive in **Test inbox** and the **Delivery log**.
+8. Open **Insights**: the score trend (hover a point), the grade bar, the weakest category across all
+   repositories and the most common advice. Then **Compare**: pick `psf/requests`, `spring-projects/spring-petclinic`
+   and `golang/example` to see who leads in each category.
 
 ## Git history
 | Tag | Meaning |
@@ -137,4 +144,5 @@ Everything in Docker (Kafka plus the four services): `docker compose --profile a
 | `v2-final` | v2 with the fixes found in real runs (the version before the notification service) |
 | `v3-notifications` | Fourth service (notification-service) with 4 more patterns; no other service changed |
 | `v4-ui` | One product web UI across both UI services, shared from `ui/` (R12); no API changed |
+| `v5-insights` | Insights and Compare pages; new read-only endpoint `GET /api/evaluations/insights` (R13) |
 | `part2-final` | **Final submission** (same commit as the latest version) |

@@ -94,6 +94,17 @@ public class EvaluationFacade {
         return best.values().stream().limit(size).map(EvaluationView::summary).toList();
     }
 
+    /** Portfolio-wide insights over the most recent completed evaluations (Insights page). */
+    public InsightsCalculator.Insights insights() {
+        List<InsightsCalculator.Sample> samples = evaluations
+                .findTop500ByStatusOrderByCompletedAtDesc(EvaluationStatus.COMPLETED).stream()
+                .filter(e -> e.getOverallScore() != null)
+                .map(e -> new InsightsCalculator.Sample(e.getId(), e.fullName(), e.getPrimaryLanguage(),
+                        e.getOverallScore(), e.getGrade(), e.getCompletedAt(), EvaluationView.detail(e).categories()))
+                .toList();
+        return InsightsCalculator.calculate(samples);
+    }
+
     public Stats stats() {
         Map<EvaluationStatus, Long> counts = new EnumMap<>(EvaluationStatus.class);
         for (EvaluationStatus s : EvaluationStatus.values()) counts.put(s, 0L);

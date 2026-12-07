@@ -41,6 +41,19 @@ One evaluation with its report. `404` if unknown.
 ### GET /api/evaluations/leaderboard[?size=10]
 The best completed score per repository, highest first.
 
+### GET /api/evaluations/insights
+Portfolio-wide insights. Each repository counts once, by its latest completed evaluation; the
+trend lists the last 60 completed evaluations, oldest first.
+```json
+{"repositories":7,"evaluations":14,"averageScore":77.3,"medianScore":80.0,
+ "grades":{"A":3,"B":2,"C":1,"D":1,"F":0},
+ "categories":[{"category":"Activity","average":91.4,"bestRepository":"spring-projects/spring-petclinic","bestScore":100,
+                "weakestRepository":"golang/example","weakestScore":60}, "…"],
+ "languages":[{"language":"Python","repositories":3,"averageScore":78.9}, "…"],
+ "trend":[{"completedAt":"2026-12-06T09:51:16.261919Z","score":86.7,"repository":"spring-projects/spring-petclinic","evaluationId":"…"}, "…"],
+ "recommendations":[{"text":"Add CODE_OF_CONDUCT.md","repositories":6,"category":"Community"}, "…"]}
+```
+
 ### GET /api/evaluations/stats
 `{"byStatus":{"PENDING":0,"QUEUED":0,"ANALYZING":0,"COMPLETED":4,"FAILED":1},"averageScore":79.8}`
 

@@ -69,6 +69,16 @@ class EvaluationControllerTest {
     }
 
     @Test
+    void insightsRouteIsNotMistakenForAnEvaluationId() throws Exception {
+        given(facade.insights()).willReturn(com.codeeval.submission.application.InsightsCalculator.calculate(List.of()));
+
+        mvc.perform(get("/api/evaluations/insights"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.repositories").value(0))
+                .andExpect(jsonPath("$.grades.A").value(0));
+    }
+
+    @Test
     void unknownIdReturns404() throws Exception {
         given(facade.get("nope")).willThrow(new EvaluationNotFoundException("nope"));
 

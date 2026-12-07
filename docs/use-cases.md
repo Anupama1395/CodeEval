@@ -32,6 +32,18 @@ Alternative flows:
 
 ## UC4: Compare repositories
 1. The leaderboard shows the best score per repository; the stats bar shows counts per status and the average score.
+2. On **Compare** the user picks two to four repositories (or clicks *Compare with…* on a report).
+   Each gets a fixed colour; the page shows a dot per repository on every category's 0–100 scale,
+   a score table with the single best score in each row marked, how many categories each one
+   leads, and each repository's first recommendations, weakest category first.
+3. On **Insights** the user sees the whole portfolio: the score trend over the last evaluations,
+   the grade spread, every category's average with its best and weakest repository, the average
+   per language, and the recommendations given to the most repositories.
+
+Alternative flows:
+- **2a. Fewer than two completed evaluations:** the page asks for another evaluation first.
+- **2b. Only one repository picked:** the page asks for one more.
+- **3a. No completed evaluation yet:** Insights shows an empty state with a link to submit one.
 
 ## UC5: Re-evaluate a repository
 Extends UC1 for a repository evaluated before.

@@ -15,6 +15,8 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, String> 
 
     List<Evaluation> findTop100ByStatusOrderByOverallScoreDescCompletedAtDesc(EvaluationStatus status);
 
+    List<Evaluation> findTop500ByStatusOrderByCompletedAtDesc(EvaluationStatus status);
+
     Optional<Evaluation> findFirstByOwnerIgnoreCaseAndRepositoryIgnoreCaseAndStatusIn(
             String owner, String repository, Collection<EvaluationStatus> statuses);
 

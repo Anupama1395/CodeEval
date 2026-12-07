@@ -121,7 +121,7 @@ second evaluation makes **zero** extra GitHub requests.
 Kafka, failure handling and the status update. The controller should not know these subsystems.
 
 **Where.** `submission-service/.../application/EvaluationFacade.java` offers use-case methods:
-`submit`, `get`, `recent`, `leaderboard`, `stats`. `EvaluationController` depends only on it.
+`submit`, `get`, `recent`, `leaderboard`, `insights`, `stats`. `EvaluationController` depends only on it.
 
 **Why.** The controller stays a thin HTTP adapter (tested with a mocked facade), and the
 orchestration (including "save first, then publish, then mark QUEUED, or mark FAILED if Kafka is

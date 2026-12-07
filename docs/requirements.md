@@ -46,6 +46,8 @@ Separating them lets each fail, scale and change on its own (see [architecture.m
 | FR9 | Show live status: PENDING → QUEUED → ANALYZING → COMPLETED / FAILED | `EvaluationStatus`, UI polling |
 | FR10 | Report failures with the stage (SUBMISSION, FETCH, ANALYSIS) and a readable reason | `EvaluationFailed` |
 | FR11 | Provide a leaderboard (best score per repository) and statistics | `/leaderboard`, `/stats` |
+| FR11a | Show portfolio insights: score trend, grade spread, category averages with best and weakest repository, languages, most common recommendations | `/insights`, `InsightsCalculator`, Insights page |
+| FR11b | Compare two to four repositories category by category, with the winner of each category and each one's top recommendations | Compare page (`#/compare?ids=…`) |
 | FR12 | Expose the analyzer's rubric and stored reports, and the fetcher's cache and quota | `AnalysisController`, `GitHubStatusController` |
 | FR13 | Let users subscribe webhooks with a repository filter (`*`, `owner/*`, `owner/name`) and a choice of outcomes (all, failures, low grades) | `POST /api/subscriptions`, `NotificationRule` |
 | FR14 | Send each outcome to every matching subscriber in the format it asked for (Slack, Discord, JSON), with the grade, score, weakest area and a tip | `CompositeChannel`, `WebhookChannel`, `MessageFormat` |
@@ -63,7 +65,7 @@ Separating them lets each fail, scale and change on its own (see [architecture.m
 | NFR6 | Performance | A typical evaluation completes in 3–6 s (measured on real repositories) |
 | NFR7 | Security | Only GitHub URLs; names validated before any API call; token only from the environment; no repository code is downloaded or executed |
 | NFR8 | Maintainability | Patterns isolate change: a new language is one suite class, a new check is one analyzer |
-| NFR9 | Testability | 110 automated tests; end-to-end tests need no network |
+| NFR9 | Testability | 116 automated tests; end-to-end tests need no network |
 | NFR11 | Extensibility | A new consumer service can be added without changing the others (shown by the notification service) |
 | NFR12 | Isolation from third parties | A failing webhook is retried on its own and recorded; it never blocks a partition or re-notifies other subscribers |
 | NFR13 | Usability | One consistent web UI for both services: sidebar navigation, search, filters and paging on lists, live progress, clear empty, loading and error states |

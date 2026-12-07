@@ -2,6 +2,7 @@ package com.codeeval.submission.web;
 
 import com.codeeval.submission.application.EvaluationFacade;
 import com.codeeval.submission.application.EvaluationView;
+import com.codeeval.submission.application.InsightsCalculator;
 import com.codeeval.submission.domain.EvaluationStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import java.util.List;
  * GET  /api/evaluations/{id}         one evaluation with its full report
  * GET  /api/evaluations/leaderboard  best score per repository
  * GET  /api/evaluations/stats        counts per status and average score
+ * GET  /api/evaluations/insights     grades, category averages, languages, score trend, common advice
  * </pre>
  */
 @RestController
@@ -60,6 +62,11 @@ public class EvaluationController {
     @GetMapping("/leaderboard")
     public List<EvaluationView> leaderboard(@RequestParam(defaultValue = "10") int size) {
         return facade.leaderboard(Math.clamp(size, 1, 50));
+    }
+
+    @GetMapping("/insights")
+    public InsightsCalculator.Insights insights() {
+        return facade.insights();
     }
 
     @GetMapping("/stats")

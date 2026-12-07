@@ -25,6 +25,8 @@
     star: '<path d="m12 3 2.9 5.9 6.1.9-4.5 4.3 1.1 6.1L12 17.3 6.4 20.2l1.1-6.1L3 9.8l6.1-.9z"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+    chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+    columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   };
   const icon = (name, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#ce-${name}"/></svg>`;
 
@@ -44,6 +46,8 @@
       { id: 'overview', app: 'evaluations', href: '#/', text: 'Overview', icon: 'grid' },
       { id: 'evaluations', app: 'evaluations', href: '#/evaluations', text: 'Evaluations', icon: 'list' },
       { id: 'leaderboard', app: 'evaluations', href: '#/leaderboard', text: 'Leaderboard', icon: 'trophy' },
+      { id: 'insights', app: 'evaluations', href: '#/insights', text: 'Insights', icon: 'chart' },
+      { id: 'compare', app: 'evaluations', href: '#/compare', text: 'Compare', icon: 'columns' },
     ] },
     { label: 'Notify', items: [
       { id: 'subscriptions', app: 'notifications', href: '#/', text: 'Subscriptions', icon: 'bell' },
